@@ -71,7 +71,7 @@ dialog::backdrop{background:#040a1cb0}dialog>div{padding:18px;display:grid;gap:1
   <div id="view" hidden>
    <div id="key"><span><i style="border-color:var(--raw)"></i>As measured</span><span><i style="border-color:var(--tgt);border-top-style:dashed"></i><span id="kt">Target</span></span><span><i style="border-color:var(--res)"></i>With EQ</span></div>
    <div id="plot"><svg id="g" role="img" aria-label="Frequency response before and after EQ, against the target"></svg><div id="tip" hidden></div></div>
-   <div id="nums"><div><b id="n0"></b><span>average miss now</span></div><div><b id="n1"></b><span>average miss with EQ</span></div><div><b id="n2"></b><span>preamp</span></div></div>
+   <div id="nums"><div><b id="n0"></b><span>average miss now</span></div><div><b id="n1"></b><span id="n1L">average miss with EQ</span></div><div><b id="n2"></b><span>preamp</span></div></div>
    <p class="note" id="capN" style="margin-top:10px"></p><p class="note" id="warn" style="margin-top:10px"></p>
   </div>
  </section>
@@ -2916,7 +2916,7 @@ let T = null, H = null;
 function work(keepEdits) {
   const d = EQ.DEVICES[S.dev]; H = vals(cur).map(x => x / 10); const tw = new Float64Array(120);
   EQ.response({ type: 'LS', f: 105, g: S.bass, q: EQ.BUTTER }, tw); EQ.response({ type: 'HS', f: 5000, g: S.treb, q: EQ.BUTTER }, tw);
-  T = tgt.v.map((x, i) => x / 10 + tw[i]); err = T.map((x, i) => x - H[i]);
+  T = tgt.v.map(x => x / 10); err = T.map((x, i) => x + tw[i] - H[i]); // bass and treble change what the EQ aims for, never the target itself
   if (!keepEdits) { fs = EQ.fitWithin(err, d, S.top, S.cap); edited = false; }
   rows(); after();
 }
@@ -2926,11 +2926,11 @@ function rows() {
   $('lim').textContent = `${d.name}: ${d.bands} bands, ${d.min} to +${d.max} dB each${d.hs ? '' : ', no high shelf'}. ${d.shelfQ === 1 ? 'It reads a shelf’s Q differently, so 1.00 here is a normal gentle shelf.' : ''}`;
 }
 function after() {
-  const d = EQ.DEVICES[S.dev], c = EQ.curve(fs, d), top = Math.min(S.top, 10000), left = err.map((e, i) => e - c[i]);
+  const d = EQ.DEVICES[S.dev], c = EQ.curve(fs, d), top = Math.min(S.top, 10000), left = err.map((e, i) => e - c[i]), off = T.map((x, i) => x - H[i]), own = S.bass || S.treb;
   $('refit').hidden = !edited; $('kt').textContent = tgt.n; $('bassO').textContent = sg(S.bass) + ' dB'; $('trebO').textContent = sg(S.treb) + ' dB';
-  $('n0').textContent = EQ.miss(err, top).toFixed(1) + ' dB'; $('n1').textContent = EQ.miss(left, top).toFixed(1) + ' dB'; $('n2').textContent = sg(EQ.preamp(fs, d)).replace('.0', '') + ' dB';
+  $('n0').textContent = EQ.miss(off, top).toFixed(1) + ' dB'; $('n1').textContent = EQ.miss(off.map((e, i) => e - c[i]), top).toFixed(1) + ' dB'; $('n1L').textContent = own ? 'average miss with EQ and your bass/treble' : 'average miss with EQ'; $('n2').textContent = sg(EQ.preamp(fs, d)).replace('.0', '') + ' dB';
   const p = EQ.preamp(fs, d), full = S.cap < 99 ? EQ.preamp(EQ.fit(err, d, S.top), d) : 0; let far = 0; if (full < -S.cap) left.forEach((x, i) => { if (EQ.GRID[i] <= top && x > (far ? left[far] : 0)) far = i; });
-  $('capN').textContent = p < -S.cap ? `Your edits need ${sg(p).replace('.0', '')} dB, past your limit of ${S.cap ? '−' + S.cap : 0} dB.` : full < -S.cap && !edited ? `Your limit saves ${p - full} dB of volume. In exchange, the biggest boosts stop short of the target, by up to ${left[far].toFixed(1)} dB near ${EQ.GRID[far] < 1000 ? Math.round(EQ.GRID[far] / 5) * 5 + ' Hz' : (EQ.GRID[far] / 1000).toFixed(1) + ' kHz'}.` : '';
+  $('capN').textContent = p < -S.cap ? `Your edits need ${sg(p).replace('.0', '')} dB, past your limit of ${S.cap ? '−' + S.cap : 0} dB.` : full < -S.cap && !edited ? `Your limit saves ${p - full} dB of volume. In exchange, the biggest boosts stop short of ${own ? 'what you asked for' : 'the target'}, by up to ${left[far].toFixed(1)} dB near ${EQ.GRID[far] < 1000 ? Math.round(EQ.GRID[far] / 5) * 5 + ' Hz' : (EQ.GRID[far] / 1000).toFixed(1) + ' kHz'}.` : '';
   const a = cur.lib?.s, b = tgt.s, odd = [a, b].find(s => OTHER_RIG.includes(s)); // the same source on both sides needs no warning
   $('warn').textContent = a && a === b ? '' : odd ? `${odd} used a different type of test rig, so ${odd === a ? 'this headphone’s' : 'this target’s'} curve was converted to make them comparable. Trust it up to about 5 kHz. Above that it can be 2 to 3 dB off, so try “Correct up to 6 kHz” if the treble sounds wrong.${odd === a ? ' Targets under “Measured on the same rig” don’t have this problem.' : ''}` : b && a ? `These two were measured on different equipment (${a} and ${b}), so treat the treble match as approximate.` : '';
   how(); pushUI(); draw(H.map((x, i) => x + c[i])); keep();
