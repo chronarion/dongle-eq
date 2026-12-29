@@ -72,7 +72,7 @@ dialog::backdrop{background:#040a1cb0}dialog>div{padding:18px;display:grid;gap:1
    <div id="key"><span><i style="border-color:var(--raw)"></i>As measured</span><span><i style="border-color:var(--tgt);border-top-style:dashed"></i><span id="kt">Target</span></span><span><i style="border-color:var(--res)"></i>With EQ</span></div>
    <div id="plot"><svg id="g" role="img" aria-label="Frequency response before and after EQ, against the target"></svg><div id="tip" hidden></div></div>
    <div id="nums"><div><b id="n0"></b><span>average miss now</span></div><div><b id="n1"></b><span>average miss with EQ</span></div><div><b id="n2"></b><span>preamp</span></div></div>
-   <p class="note" id="warn" style="margin-top:10px"></p>
+   <p class="note" id="capN" style="margin-top:10px"></p><p class="note" id="warn" style="margin-top:10px"></p>
   </div>
  </section>
  <section id="side">
@@ -89,6 +89,7 @@ dialog::backdrop{background:#040a1cb0}dialog>div{padding:18px;display:grid;gap:1
    <div class="sl"><label for="bass">Bass</label><output id="bassO"></output></div><input type="range" id="bass" min="-6" max="6" step="0.5" value="0">
    <div class="sl"><label for="treb">Treble</label><output id="trebO"></output></div><input type="range" id="treb" min="-6" max="6" step="0.5" value="0">
    <label for="top" style="margin-top:8px">Correct up to</label><select id="top"><option value="6000">6 kHz, safest</option><option value="8000">8 kHz</option><option value="10000" selected>10 kHz</option><option value="16000">16 kHz, least reliable</option></select>
+   <label for="cap" style="margin-top:12px">Limit preamp to</label><select id="cap"><option value="99" selected>No limit</option><option value="10">−10 dB</option><option value="8">−8 dB</option><option value="6">−6 dB</option><option value="4">−4 dB</option><option value="2">−2 dB</option><option value="0">0 dB, cuts only</option></select>
   </div>
  </section>
  <div id="low" hidden>
@@ -212,6 +213,15 @@ const EQ = (() => {
   }
   // Whole dB, because that is all the dongles store. Rounded away from clipping.
   const preamp = (fs, d) => -Math.ceil(Math.max(0, ...curve(fs, d)) - .05) || 0;
+  // The same fit, but never needing more than `cap` dB of preamp: boosts stop short of the target instead.
+  function fitWithin(err, d, top, cap) {
+    let fs = fit(err, d, top), at = cap;
+    for (let t = 0; t < 5 && preamp(fs, d) < -cap; t++) {
+      fs = fit(err.map(x => Math.min(x, at)), d, top); const over = Math.max(...curve(fs, d)) - cap; if (over > .05) at -= Math.max(.1, over);
+    }
+    while (preamp(fs, d) < -cap) fs = fs.map(f => f.g > 0 ? { ...f, g: Math.floor(f.g * 9) / 10 } : f); // a last little overshoot
+    return fs;
+  }
   const miss = (err, top) => { let s = 0, n = 0; GRID.forEach((f, i) => { if (f <= top) { s += Math.abs(err[i]); n++; } }); return s / n; };
   const text = (fs, d) => [`Preamp: ${preamp(fs, d).toFixed(1)} dB`, ...fs.map((f, i) =>
     `Filter ${i + 1}: ${f.off ? 'OFF' : 'ON'} ${{ PK: 'PK', LS: 'LSC', HS: 'HSC' }[f.type]} Fc ${f.f} Hz Gain ${f.g.toFixed(1)} dB Q ${f.q.toFixed(2)}`)].join('\r\n') + '\r\n';
@@ -229,7 +239,7 @@ const EQ = (() => {
     const v = GRID.map((_, i) => all.reduce((s, a) => s + a[i], 0) / all.length), m = v.filter((_, i) => GRID[i] >= 400 && GRID[i] <= 2500);
     const mid = m.reduce((a, b) => a + b) / m.length; return v.map(x => Math.round((x - mid) * 10));
   }
-  return { GRID, DEVICES, BUTTER, response, curve, fit, preamp, miss, text, parse };
+  return { GRID, DEVICES, BUTTER, response, curve, fit, fitWithin, preamp, miss, text, parse };
 })();
 if (typeof module !== 'undefined') module.exports = EQ;
 
@@ -2837,7 +2847,7 @@ const FORM = { o: 'Over-ear', i: 'In-ear' }, POP = {
   o: ['Sennheiser HD 600', 'Sennheiser HD 650', 'Sennheiser HD 800 S', 'Focal Utopia 2022', 'Focal Clear Mg', 'HIFIMAN Arya Organic', 'HIFIMAN Edition XS', 'HIFIMAN Susvara', 'Audeze LCD-X (2021)', 'AKG K371', 'Beyerdynamic DT 1990 (balanced earpads)', 'Apple AirPods Max'],
   i: ['Moondrop Blessing 3', 'Moondrop Variations', 'Moondrop x Crinacle DUSK', '7Hz x Crinacle Zero 2', 'Truthear Hexa', 'ThieAudio Monarch MKIII', 'Sennheiser IE 600', 'Sennheiser IE 900', '64 Audio U12t (m15 Apex module)', 'Etymotic ER4SR', 'Apple AirPods Pro'] };
 let LIB = [], STD = [], items = [], fs = [], edited = false, err = null, cur = null, tgt = null, undo = null, adding = 'hp', fixing = null, dl = null, toastT;
-const S = { hp: null, dev: 'micro', t: { o: 's:Harman over-ear 2018', i: 's:Harman in-ear 2019' }, bass: 0, treb: 0, top: 10000 };
+const S = { hp: null, dev: 'micro', t: { o: 's:Harman over-ear 2018', i: 's:Harman in-ear 2019' }, bass: 0, treb: 0, top: 10000, cap: 99 };
 const keep = () => { try { localStorage.setItem('dongle-eq', JSON.stringify(S)); } catch {} };
 try { Object.assign(S, JSON.parse(localStorage.getItem('dongle-eq')) || {}); } catch {}
 if (!EQ.DEVICES[S.dev]) S.dev = 'micro';
@@ -2889,7 +2899,7 @@ function show() {
   const vs = cur.id && cur.lib ? LIB.filter(x => x.f === cur.form && base(x.n) === base(cur.lib.n)) : []; $('vw').hidden = vs.length < 2;
   $('variant').innerHTML = vs.map(x => `<option value="${esc(x.n + '|' + x.s)}" ${x.n === cur.lib.n && x.s === cur.lib.s ? 'selected' : ''}>${esc((x.n.match(/\((.*)\)/) || [])[1] || 'Standard')}, ${esc(x.s)}</option>`).join('');
   $('devs').innerHTML = Object.entries(EQ.DEVICES).map(([k, d]) => `<button data-d="${k}" aria-pressed="${k === S.dev}">${d.name}<small>${d.maker}, ${d.bands} bands</small></button>`).join('');
-  pushUI(); targets(); $('bass').value = S.bass; $('treb').value = S.treb; $('top').value = S.top;
+  pushUI(); targets(); $('bass').value = S.bass; $('treb').value = S.treb; $('top').value = S.top; $('cap').value = S.cap; if (!$('cap').value) $('cap').value = S.cap = 99;
   if (v) work();
 }
 function targets() {
@@ -2907,7 +2917,7 @@ function work(keepEdits) {
   const d = EQ.DEVICES[S.dev]; H = vals(cur).map(x => x / 10); const tw = new Float64Array(120);
   EQ.response({ type: 'LS', f: 105, g: S.bass, q: EQ.BUTTER }, tw); EQ.response({ type: 'HS', f: 5000, g: S.treb, q: EQ.BUTTER }, tw);
   T = tgt.v.map((x, i) => x / 10 + tw[i]); err = T.map((x, i) => x - H[i]);
-  if (!keepEdits) { fs = EQ.fit(err, d, S.top); edited = false; }
+  if (!keepEdits) { fs = EQ.fitWithin(err, d, S.top, S.cap); edited = false; }
   rows(); after();
 }
 function rows() {
@@ -2919,6 +2929,8 @@ function after() {
   const d = EQ.DEVICES[S.dev], c = EQ.curve(fs, d), top = Math.min(S.top, 10000), left = err.map((e, i) => e - c[i]);
   $('refit').hidden = !edited; $('kt').textContent = tgt.n; $('bassO').textContent = sg(S.bass) + ' dB'; $('trebO').textContent = sg(S.treb) + ' dB';
   $('n0').textContent = EQ.miss(err, top).toFixed(1) + ' dB'; $('n1').textContent = EQ.miss(left, top).toFixed(1) + ' dB'; $('n2').textContent = sg(EQ.preamp(fs, d)).replace('.0', '') + ' dB';
+  const p = EQ.preamp(fs, d), full = S.cap < 99 ? EQ.preamp(EQ.fit(err, d, S.top), d) : 0; let far = 0; if (full < -S.cap) left.forEach((x, i) => { if (EQ.GRID[i] <= top && x > (far ? left[far] : 0)) far = i; });
+  $('capN').textContent = p < -S.cap ? `Your edits need ${sg(p).replace('.0', '')} dB, past your limit of ${S.cap ? '−' + S.cap : 0} dB.` : full < -S.cap && !edited ? `Your limit saves ${p - full} dB of volume. In exchange, the biggest boosts stop short of the target, by up to ${left[far].toFixed(1)} dB near ${EQ.GRID[far] < 1000 ? Math.round(EQ.GRID[far] / 5) * 5 + ' Hz' : (EQ.GRID[far] / 1000).toFixed(1) + ' kHz'}.` : '';
   const a = cur.lib?.s, b = tgt.s, odd = [a, b].find(s => OTHER_RIG.includes(s)); // the same source on both sides needs no warning
   $('warn').textContent = a && a === b ? '' : odd ? `${odd} used a different type of test rig, so ${odd === a ? 'this headphone’s' : 'this target’s'} curve was converted to make them comparable. Trust it up to about 5 kHz. Above that it can be 2 to 3 dB off, so try “Correct up to 6 kHz” if the treble sounds wrong.${odd === a ? ' Targets under “Measured on the same rig” don’t have this problem.' : ''}` : b && a ? `These two were measured on different equipment (${a} and ${b}), so treat the treble match as approximate.` : '';
   how(); pushUI(); draw(H.map((x, i) => x + c[i])); keep();
@@ -3006,7 +3018,7 @@ $('hps').onclick = e => { const b = e.target.closest('button'); if (!b) return; 
 $('devs').onclick = e => { const b = e.target.closest('button'); if (b) { S.dev = b.dataset.d; keep(); if (live) pushUI(true); show(); $('devs').querySelector('[aria-pressed=true]').focus(); } };
 $('tgt').onchange = e => { S.t[cur.form] = e.target.value; keep(); targets(); if (vals(cur)) work(); };
 $('variant').onchange = e => { const [n, s] = e.target.value.split('|'); put({ ...items.find(x => x.id === cur.id), lib: { n, s } }); show(); };
-for (const k of ['bass', 'treb', 'top']) $(k).oninput = e => { S[k] = +e.target.value; if (vals(cur)) work(); else keep(); };
+for (const k of ['bass', 'treb', 'top', 'cap']) $(k).oninput = e => { S[k] = +e.target.value; if (vals(cur)) work(); else keep(); };
 $('star').onclick = () => {
   if (tgt.fav) { const x = tgt.fav; if (S.t[cur.form] === 'f:' + x.id && x.ref) S.t[cur.form] = x.ref; del(x.id); toast(`${x.name} removed from favourites`, () => put(x)); }
   else { const x = { id: nid(), kind: 'target', name: tgt.n, form: cur.form, at: Date.now(), ...(tgt.ref ? { ref: tgt.ref } : { v: tgt.v }) }; put(x); S.t[cur.form] = 'f:' + x.id; toast(`${tgt.n} saved to favourites`); }

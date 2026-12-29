@@ -10,6 +10,7 @@ Or download `dongle-eq.html` and open that instead. It is the same app in one fi
 
 1. Plug in the dongle and press **Connect dongle**. The browser asks you to allow it, and the page works out which one it is.
 2. Pick your headphones and a target.
+   **Limit preamp to** keeps more volume by holding back the biggest boosts.
 3. Press **Push**. The page reads the EQ back to check it, and **Undo push** restores what was there before.
 
 Your collection is saved in that browser only. Use Export and Import to move it.

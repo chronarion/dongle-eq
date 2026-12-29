@@ -101,6 +101,15 @@ const EQ = (() => {
   }
   // Whole dB, because that is all the dongles store. Rounded away from clipping.
   const preamp = (fs, d) => -Math.ceil(Math.max(0, ...curve(fs, d)) - .05) || 0;
+  // The same fit, but never needing more than `cap` dB of preamp: boosts stop short of the target instead.
+  function fitWithin(err, d, top, cap) {
+    let fs = fit(err, d, top), at = cap;
+    for (let t = 0; t < 5 && preamp(fs, d) < -cap; t++) {
+      fs = fit(err.map(x => Math.min(x, at)), d, top); const over = Math.max(...curve(fs, d)) - cap; if (over > .05) at -= Math.max(.1, over);
+    }
+    while (preamp(fs, d) < -cap) fs = fs.map(f => f.g > 0 ? { ...f, g: Math.floor(f.g * 9) / 10 } : f); // a last little overshoot
+    return fs;
+  }
   const miss = (err, top) => { let s = 0, n = 0; GRID.forEach((f, i) => { if (f <= top) { s += Math.abs(err[i]); n++; } }); return s / n; };
   const text = (fs, d) => [`Preamp: ${preamp(fs, d).toFixed(1)} dB`, ...fs.map((f, i) =>
     `Filter ${i + 1}: ${f.off ? 'OFF' : 'ON'} ${{ PK: 'PK', LS: 'LSC', HS: 'HSC' }[f.type]} Fc ${f.f} Hz Gain ${f.g.toFixed(1)} dB Q ${f.q.toFixed(2)}`)].join('\r\n') + '\r\n';
@@ -118,6 +127,6 @@ const EQ = (() => {
     const v = GRID.map((_, i) => all.reduce((s, a) => s + a[i], 0) / all.length), m = v.filter((_, i) => GRID[i] >= 400 && GRID[i] <= 2500);
     const mid = m.reduce((a, b) => a + b) / m.length; return v.map(x => Math.round((x - mid) * 10));
   }
-  return { GRID, DEVICES, BUTTER, response, curve, fit, preamp, miss, text, parse };
+  return { GRID, DEVICES, BUTTER, response, curve, fit, fitWithin, preamp, miss, text, parse };
 })();
 if (typeof module !== 'undefined') module.exports = EQ;
