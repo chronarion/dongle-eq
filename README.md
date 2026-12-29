@@ -4,7 +4,9 @@ A web page that works out the EQ to match your headphones to a Harman target, or
 
 ## Use it
 
-Download `dongle-eq.html` and open it in Chrome or Edge on a computer. It is one file and nothing needs installing.
+Open **https://chronarion.github.io/dongle-eq/** in Chrome or Edge on a computer.
+
+Or download `dongle-eq.html` and open that instead. It is the same app in one file, and works offline.
 
 1. Plug in the dongle and press **Connect dongle**. The browser asks you to allow it, and the page works out which one it is.
 2. Pick your headphones and a target.
@@ -23,6 +25,7 @@ Your collection is saved in that browser only. Use Export and Import to move it.
 ## Files
 
 - `dongle-eq.html`: the finished app, built from the files below
+- `docs/index.html`: a copy of it, which GitHub Pages serves
 - `index.html`: the page
 - `eq.js`: works out the filters
 - `hid.js`: talks to the dongles
