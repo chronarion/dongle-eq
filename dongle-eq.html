@@ -80,7 +80,7 @@ dialog::backdrop{background:#040a1cb0}dialog>div{padding:18px;display:grid;gap:1
   <div id="push" hidden>
    <div id="slotW"><label for="slot">Save it in</label><select id="slot"></select></div>
    <button class="main" id="go"></button>
-   <div class="row"><button id="chk">Check dongle</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore the original EQ</button></div>
+   <div class="row"><button id="chk">Check dongle</button><button id="flat">Reset to flat</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore original</button></div>
    <p class="note" id="pst" role="status"></p><pre id="on" hidden></pre><button id="det" hidden>Copy details</button>
   </div>
   <div><label for="tgt">Target</label><div class="row" style="flex-wrap:nowrap"><select id="tgt"></select><button id="star" aria-label="Save target as favourite" aria-pressed="false">☆</button></div><button id="moreT" style="width:100%;margin-top:8px">More targets</button></div>
@@ -2909,7 +2909,7 @@ const slotOf = () => DONGLE.DEV[S.dev].slots ? S.slot?.[S.dev] || 160 : 0, bk = 
 function pushUI(clear) {
   $('push').hidden = !live; if (!live) return; const d = EQ.DEVICES[S.dev], sl = DONGLE.DEV[S.dev].slots, b = saved[bk()], v = vals(cur);
   $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${x.name}</option>`).join(''); if (sl) $('slot').value = slotOf();
-  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = !on; $('chk').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
+  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = $('flat').hidden = !on; $('chk').disabled = $('flat').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
   $('undoP').hidden = !on || !b?.prev; $('orig').hidden = !on || !b?.orig || DONGLE.same(b.orig, b.prev);
   if (clear) { say(''); $('on').hidden = true; }
 }
@@ -2931,6 +2931,10 @@ async function put1(im, done) {
 }
 const where = () => EQ.DEVICES[S.dev].name + (DONGLE.DEV[S.dev].slots ? ', ' + $('slot').selectedOptions[0].textContent : '');
 $('go').onclick = () => here.includes(S.dev) ? run(() => put1(image(), `On the ${where()}: ${cur.name} to ${tgt.n}. Read back and it matches.`)) : run(async () => { const k = await DONGLE.allow(); here = [...new Set([...here, k])]; use(k); say(`${EQ.DEVICES[k].name} connected.`, 'good'); });
+$('flat').onclick = () => run(() => { // takes the EQ off, and only that: never a factory reset
+  const fs = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].slice(0, EQ.DEVICES[S.dev].bands).map(f => ({ type: 'PK', f, g: 0, q: 1 }));
+  return put1(DONGLE.image(S.dev, fs, 0, slotOf()), `The ${where()} is flat now, with no EQ. It may play louder than before. Undo push brings the old EQ back.`);
+});
 $('undoP').onclick = () => run(() => put1(saved[bk()].prev, `The EQ from before is back on the ${where()}.`));
 $('orig').onclick = () => run(() => put1(saved[bk()].orig, `The original EQ is back on the ${where()}.`));
 $('chk').onclick = () => run(async () => {

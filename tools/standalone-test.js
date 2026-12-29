@@ -42,6 +42,12 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     const w = await open({ known: [], wrong: 'other' }); await w.click('#go'); ok(/KA17.*isn’t one of/.test(await said(w, /isn’t one/)), 'an unsupported device is named');
   };
   const silent = async () => { const p = await open({ known: ['btr17'], mute: true }); await go(p, 'Push to BTR17'); await p.click('#chk'); await said(p, /didn’t answer/); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {}); await p.click('#det'); await p.waitForFunction(() => /copied/.test(document.getElementById('toast').textContent) || !document.getElementById('on').hidden); ok(true, 'after a failure the details can be copied'); await p.screenshot({ path: out + '/silent.png' }); };
-  await Promise.all([silent, main, slots, micro, trouble, detect].map(f => f().catch(e => ok(false, f.name + ': ' + e.message.split('\n').slice(0, 5).join(' ')))));
+  const reset = async () => { for (const [k, name] of [['max', 'Protocol Max'], ['micro', 'Protocol Micro'], ['btr17', 'BTR17']]) {
+    const p = await open({ known: [k] }); await go(p, 'Push to ' + name); if (k === 'btr17') await p.selectOption('#slot', '161'); await p.click('#go'); await said(p, /matches/); await go(p, 'Push to ' + name); const held = await p.evaluate(k => JSON.stringify(M.devs[k].flash), k), flat = () => p.evaluate(k => { const D = M.devs[k]; D.replug(); const s = D.flash[161] || D.flash; return s.pre === 0 && s.bands.every(b => D.flash[161] ? !b[0] && !b[1] : !b[24] && !b[25]); }, k);
+    const was = await flat(); await p.click('#flat'); await said(p, /is flat now/); await go(p, 'Push to ' + name); ok(!was && await flat(), k + ': reset leaves it flat, and it lasts'); await p.click('#chk'); await said(p, /has no EQ on it/); await go(p, 'Push to ' + name);
+    if (k === 'max') await p.screenshot({ path: out + '/reset.png' });
+    await p.click('#undoP'); await said(p, /before is back/); ok(await p.evaluate(k => JSON.stringify(M.devs[k].flash), k) === held, k + ': undo brings the old EQ back exactly');
+  } };
+  await Promise.all([reset, silent, main, slots, micro, trouble, detect].map(f => f().catch(e => ok(false, f.name + ': ' + e.message.split('\n').slice(0, 5).join(' ')))));
   ok(!errs.length, 'no script errors ' + errs.join(' | ')); await b.close(); process.exit(bad ? 1 : 0);
 })();

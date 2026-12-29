@@ -20,7 +20,9 @@ Your collection is saved in that browser only. Use Export and Import to move it.
 | CrinEar Protocol Max | 10 |
 | FiiO BTR17 (USB mode) | 10 |
 
-**Not yet tried on a real dongle.** The messages match published captures and the tests run against simulated dongles.
+The Protocol Max has been tried on a real unit. The other two have only been tested against simulated dongles and published recordings.
+
+**Reset to flat** takes the EQ off. It doesn't touch the dongle's other settings.
 
 ## Files
 
