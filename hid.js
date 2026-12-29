@@ -31,8 +31,8 @@ const DONGLE = (() => {
   // One question for all of them: whatever is chosen tells us which dongle it is.
   async function allow() {
     const got = await navigator.hid.requestDevice({ filters: Object.values(DEV).map(D => D.filter) });
-    if (!got.length) throw fault('No dongle was allowed. If yours wasn’t in the list, unplug it, plug it back in and try again.');
-    const k = Object.keys(DEV).find(k => got.some(d => DEV[k].is(d))); if (!k) throw fault(`“${got[0].productName}” isn’t one of the dongles this works with.`);
+    if (!got.length) throw fault('Nothing was allowed. If yours wasn’t in the list, unplug it, plug it back in and try again.');
+    const k = Object.keys(DEV).find(k => got.some(d => DEV[k].is(d))); if (!k) throw fault(`“${got[0].productName}” isn’t one of the devices this works with.`);
     if (!got.some(d => carries(k, d)) && !(await here()).includes(k)) throw fault(`The ${name(k)} was found, but not its EQ connection.`);
     return k;
   }
@@ -42,7 +42,7 @@ const DONGLE = (() => {
     let d = pick(await navigator.hid.getDevices());
     if (!d) {
       const got = await navigator.hid.requestDevice({ filters: [D.filter] });
-      if (!got.length) throw fault(`No dongle was picked. If the ${name(k)} wasn’t in the list, unplug it, plug it back in and try again.`);
+      if (!got.length) throw fault(`Nothing was picked. If the ${name(k)} wasn’t in the list, unplug it, plug it back in and try again.`);
       if (!got.some(D.is)) throw fault(`That was “${got[0].productName}”, not the ${name(k)}. Nothing was changed.`);
       d = pick(got) || pick(await navigator.hid.getDevices());
       if (!d) throw fault(`The ${name(k)} was found, but not its EQ connection. Nothing was changed.`);
@@ -61,7 +61,7 @@ const DONGLE = (() => {
       });
       try { await send(d, D, bytes); const b = await answer; if (b) return b; } finally { off(); }
     }
-    note('no answer'); throw fault(`The dongle didn’t answer${what ? ` when asked for ${what}` : ''}.${D.hint || ''}`);
+    note('no answer'); throw fault(`The device didn’t answer${what ? ` when asked for ${what}` : ''}.${D.hint || ''}`);
   }
 
   /* ---- CrinEar: the Protocol Micro and Protocol Max ---- */

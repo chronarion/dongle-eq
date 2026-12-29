@@ -8,13 +8,13 @@ Open **https://chronarion.github.io/dongle-eq/** in Chrome or Edge on a computer
 
 Or download `dongle-eq.html` and open that instead. It is the same app in one file, and works offline.
 
-1. Plug in the dongle and press **Connect dongle**. The browser asks you to allow it, and the page works out which one it is.
+1. Plug in the dongle and press **Connect device**. The browser asks you to allow it, and the page works out which one it is.
 2. Pick your headphones, then a target. Bass, treble and a preamp limit are yours to set. **Limit preamp to** keeps more volume by holding back the biggest boosts.
 3. Click a version in the list to put it on the dongle.
 
-Each headphone keeps its own list of versions, such as Harman, Harman with more bass, or another headphone's sound. **New version from this one** makes a copy to change. Click between them, and **Flat**, to compare. After changing a setting, press **Push changes**.
+Each headphone keeps its own list of versions. It starts with Harman 2018, IEF Neutral and Optimum HiFi, each limited to a −6 dB preamp. **New** copies the one you're on so you can change it. Click between them, and **Flat**, to compare. After changing a setting, press **Push changes**.
 
-**Same volume as** keeps the version's preamp while flat, so you compare the sound and not the loudness. Turn it off for completely flat. The Protocol Max plays 5 dB quieter by itself while any band boosts, so Flat leaves one narrow boost at 20 kHz, too high to hear, to hold it there.
+**Same volume as the EQ** keeps the version's preamp while flat, so you compare the sound and not the loudness. Turn it off for completely flat. The Protocol Max plays 5 dB quieter by itself while any band boosts, so Flat leaves one narrow boost at 20 kHz, too high to hear, to hold it there.
 
 Your collection is saved in that browser only. Use Export and Import in the "…" menu to move it.
 
@@ -27,7 +27,7 @@ Your collection is saved in that browser only. Use Export and Import in the "…
 
 The Protocol Max has been tried on a real unit. The others have only been tested against simulated dongles and published recordings. The BTR25's EQ comes switched off, so the first push switches it on.
 
-The dongle menu, at the top right, also has:
+The dongle menu, under the headphone, also has:
 
 - **Check what's on it**: reads the EQ on the dongle and draws it as a dotted line on the graph
 - **Undo push** and **Restore what was on it first**
