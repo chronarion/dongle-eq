@@ -10,6 +10,7 @@ function mockHID(opt = {}) {
   }
   class WP extends Dev {
     constructor(p, n, bands) { super(0x3302, p, n, 75); const flat = i => { const a = Array(27).fill(0); a[3] = 0x40; a[20] = 31 * 2 ** i & 255; a[21] = 31 * 2 ** i >> 8; a[22] = 182; a[26] = 2; return a; }; this.n = bands; this.slot = opt.slot ?? 0; this.ram = { pre: 0, bands: Array.from({ length: bands }, (_, i) => opt.unset ? Array(27).fill(255) : flat(i)) }; this.flash = copy(this.ram); this.drop = opt.drop || 0; }
+    level() { const boost = this.ram.bands.some(b => ((b[24] | b[25] << 8) << 16 >> 16) / 256 > 1); return this.ram.pre - (this.n === 10 && boost ? 5 : 0); } // a real Max drops 5 dB by itself while a band boosts
     on(b) {
       if (b[0] === 0x80 && b[1] === 9) { if (b.length > 63) throw Error('too long'); const i = b[4], r = [0x80, 9, 0, 0, i, 0, 0, ...this.ram.bands[i], 0, this.slot]; return this.reply(r); }
       if (b[0] === 0x80 && b[1] === 3) return this.reply([0x80, 3, 2, 0, this.ram.pre & 255]);

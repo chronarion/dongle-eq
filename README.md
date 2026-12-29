@@ -23,7 +23,7 @@ Your collection is saved in that browser only. Use Export and Import to move it.
 
 The Protocol Max has been tried on a real unit. The other two have only been tested against simulated dongles and published recordings.
 
-**Reset to flat** takes the EQ off. It doesn't touch the dongle's other settings. **Flat + preamp** does the same but leaves the volume cut in place, for comparing with and without EQ.
+**Reset to flat** takes the EQ off. It doesn't touch the dongle's other settings. **Flat + preamp** does the same but keeps the volume where the EQ had it, for comparing with and without EQ. The Protocol Max plays 5 dB quieter by itself while any band boosts, so this leaves one narrow boost at 20 kHz, too high to hear, to hold it there.
 
 ## Files
 

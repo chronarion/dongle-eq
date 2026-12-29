@@ -134,16 +134,27 @@ const DONGLE = (() => {
     return { dev: k, slot: slot ?? 0, pre: D.kind === 'fiio' ? pre * 10 : pre, bands: all.map(f => of(k).band(k, f)) };
   }
   const same = (a, b) => a.dev === b.dev && a.pre === b.pre && a.bands.length === b.bands.length && a.bands.every((x, i) => of(a.dev).same(x, b.bands[i]));
-  const describe = im => ({ pre: DEV[im.dev].kind === 'fiio' ? im.pre / 10 : im.pre, fs: im.bands.map(of(im.dev).filter) });
+  const describe = im => { // the level holder below isn't an EQ, so it's left out
+    const fs = im.bands.map(of(im.dev).filter), on = fs.filter(f => f.g); if (on.length === 1 && on[0].type === 'PK' && on[0].f === HOLD.f && on[0].q === HOLD.q && on[0].g > 0 && on[0].g <= HOLD.g) on[0].g = 0;
+    return { pre: DEV[im.dev].kind === 'fiio' ? im.pre / 10 : im.pre, fs };
+  };
+  // The Protocol Max plays everything 5 dB quieter, on top of its preamp, while any band boosts (Contour's measurements).
+  // Nobody has measured this on the Micro, where the extra band does no harm.
+  // Going flat would switch that off and get louder, so keeping the level means keeping one boost, up where nobody hears it.
+  const HOLD = { type: 'PK', f: 20000, g: 4, q: 10 };
+  function quiet(im, now) {
+    const g = Math.min(HOLD.g, Math.max(...now.bands.map(b => of(im.dev).filter(b).g))), bands = [...im.bands];
+    if (DEV[im.dev].kind === 'wp' && g > 0) bands[bands.length - 1] = wp.band(im.dev, { ...HOLD, g }); return { bands, pre: now.pre };
+  }
   const usable = im => ({ ...im, bands: im.bands.map(b => { const f = of(im.dev).filter(b); return f.type === '?' && f.f === 65535 ? of(im.dev).band(im.dev, { type: 'PK', f: 1000, g: 0, q: 1 }) : b; }) }); // never-used bands read as all ones
   const read = async (d, k, slot) => usable(await of(k).read(d, k, slot));
 
   // Puts an image on the dongle. backup(image) gets what was there and has to finish before anything is written.
-  async function put(im, { backup, step = () => {}, keepPre } = {}) { // keepPre: leave the preamp as it is now
+  async function put(im, { backup, step = () => {}, keepPre } = {}) { // keepPre: play as loud as what's on it now
     const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now;
     try {
       step('Copying what’s on it now…'); if (D.kind === 'fiio') await fiio.start(d, k, im.slot);
-      now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}), ...(keepPre ? { pre: now.pre } : {}) }; await backup?.(now);
+      now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}), ...(keepPre ? quiet(im, now) : {}) }; await backup?.(now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
         step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) return { before: now, tries: t };
