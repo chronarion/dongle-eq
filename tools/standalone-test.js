@@ -1,0 +1,46 @@
+// Opens dongle-eq.html straight from disk, as a double click would, with pretend dongles: node tools/standalone-test.js <screenshot dir>
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), out = process.argv[2], url = 'file://' + path.join(__dirname, '..', 'dongle-eq.html'), src = fs.readFileSync(path.join(__dirname, 'mock-hid.js'), 'utf8');
+(async () => {
+  const b = await chromium.launch(), errs = []; let bad = 0; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) bad++; };
+  const open = async (o = {}, hid = true) => { const c = await b.newContext({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2, acceptDownloads: true }), p = await c.newPage(); p.setDefaultTimeout(20000); p.on('pageerror', e => errs.push(e.message)); await p.route(/googleapis|gstatic/, r => r.abort());
+    await p.addInitScript(hid ? `${src};window.M=mockHID(${JSON.stringify({ known: ['micro', 'max', 'btr17'], ...o })});Object.defineProperty(navigator,'hid',{value:M.hid})` : `delete Navigator.prototype.hid`); await p.goto(url); await p.waitForSelector('#rows tr'); return p; };
+  const said = async (p, re) => { await p.waitForFunction(r => new RegExp(r).test(document.getElementById('pst').textContent), re.source); return p.textContent('#pst'); };
+  const main = async () => {
+    const p = await open(); ok(await p.locator('#hps button').count() === 6, 'the five headphones are already there');
+    await p.evaluate(() => { localStorage['dongle-eq-items'] = JSON.stringify(DATA.mine.map(x => x.id === 'arta' ? { ...x, lib: undefined } : x)); }); await p.reload(); await p.waitForSelector('#rows tr'); await p.click('#hps button:has-text("ARTA")'); ok(await p.isVisible('#view') && await p.locator('#variant option').count() === 2 && /different type of test rig/.test(await p.textContent('#warn')), 'ARTA saved earlier without a curve now finds it, both pads, with the note'); await p.screenshot({ path: out + '/arta.png' }); await p.click('#hps button:has-text("Empyrean")');
+    await p.click('[data-d=max]'); ok((await p.textContent('#go')) === 'Push to Protocol Max' && await p.isHidden('#slotW') && await p.isHidden('#undoP'), 'push button, no slot or undo yet');
+    await p.click('#chk'); ok(/flat/.test(await said(p, /flat|holds/)), 'check finds a flat dongle');
+    await p.click('#go'); ok(await p.locator('#devs button').count() === 3, 'three dongles'); ok(await p.isDisabled('#go'), 'button locked while writing'); console.log('    ' + await said(p, /matches/)); await p.screenshot({ path: out + '/pushed.png' });
+    await p.evaluate(() => M.devs.max.replug()); await p.click('#chk'); await said(p, /exactly/); ok(true, 'after an unplug, check says it is the same EQ');
+    await p.click('#hps button:has-text("109")'); await p.click('#chk'); await said(p, /different EQ/); ok((await p.textContent('#on')).split('\n').length > 6, 'another EQ is listed'); await p.screenshot({ path: out + '/differs.png' });
+    await p.click('#go'); await said(p, /109.*matches/); ok(await p.isVisible('#orig'), 'second push offers the original too'); await p.click('#orig'); await said(p, /original EQ is back/); await p.click('#chk'); await said(p, /flat/); ok(true, 'original restored');
+    await p.click('#hps button:has-text("Empyrean")'); await p.click('#go'); await said(p, /Empyrean.*matches/); await p.click('#hps button:has-text("109")'); await p.click('#go'); await said(p, /109.*matches/); await p.reload(); await p.waitForSelector('#rows tr');
+    await p.click('#undoP'); await said(p, /before is back/); await p.click('#hps button:has-text("Empyrean")'); await p.click('#chk'); await said(p, /exactly/); ok(true, 'undo after a reload brings back the first push');
+    
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save')]); ok(/Protocol Max.*txt$/.test(d.suggestedFilename()) && /^Preamp/.test(fs.readFileSync(await d.path(), 'utf8')), 'EQ file downloads');
+    const [x] = await Promise.all([p.waitForEvent('download'), p.click('#exp')]), f = await x.path(); await p.click('#hps button:has-text("109")'); await p.click('#drop'); ok(await p.locator('#hps button').count() === 5, 'one removed'); await p.setInputFiles('#impF', { name: 'c.json', mimeType: 'application/json', buffer: fs.readFileSync(f) }); await p.waitForFunction(() => document.querySelectorAll('#hps button').length === 6); ok(/1 added, 4 already/.test(await p.textContent('#toast')), 'export then import brings it back');
+    await p.setInputFiles('#impF', { name: 'c.json', mimeType: 'application/json', buffer: Buffer.from('nope') }); await p.waitForFunction(() => /isn’t a collection/.test(document.getElementById('toast').textContent)); ok(true, 'wrong file explained');
+    for (const w of [360, 720]) { await p.setViewportSize({ width: w, height: 800 }); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll at ' + w); }
+  };
+  const slots = async () => { for (const [k, n] of [['btr17', 10]]) { const p = await open(); await p.click(`[data-d=${k}]`); ok(await p.locator('#slot option').count() === n, `${k}: ${n} slots`); await p.selectOption('#slot', '161'); await p.click('#go'); console.log('    ' + await said(p, /matches/)); ok(await p.evaluate(k => M.devs[k].saves.join() === '161' && M.devs[k].flash[160].bands.every(b => !b[0] && !b[1]), k), k + ': only USER2 changed'); if (k === 'btr17') await p.screenshot({ path: out + '/btr17.png' }); await p.selectOption('#slot', '160'); ok(await p.isHidden('#undoP'), k + ': no undo for an untouched slot'); } };
+  const micro = async () => { const p = await open(); await p.click('[data-d=micro]'); await p.click('#go'); await said(p, /matches/); ok(true, 'micro pushes'); };
+  const trouble = async () => {
+    const p = await open({ dieAfter: 20 }); await p.click('[data-d=max]'); await p.click('#go'); console.log('    ' + await said(p, /only part/)); await p.emulateMedia({ colorScheme: 'dark' }); await p.screenshot({ path: out + '/broken.png' });
+    await p.evaluate(() => { M.unplug('max'); M.opt.dieAfter = 0; }); await p.waitForFunction(() => document.getElementById('undoP').hidden); await p.evaluate(() => M.plug('max')); await p.waitForFunction(() => /Push/.test(document.getElementById('go').textContent)); await p.click('#go'); await said(p, /matches/); await p.click('#undoP'); await said(p, /before is back/); await p.click('#chk'); await said(p, /flat/); ok(true, 'a half-written EQ never replaced the good copy');
+    const q = await open({ cancel: true, known: [] }); await q.click('#go'); ok(/No dongle was allowed/.test(await said(q, /allowed/)) && await q.isHidden('#undoP'), 'cancelled chooser explained');
+    const n = await open({}, false); ok(await n.isHidden('#push') && /Chrome or Edge/.test(await n.textContent('#how')), 'other browsers are told what to do'); await n.click('[data-d=btr17]'); ok(/factory reset/.test(await n.textContent('#how')), 'BTR17 warning shown');
+  };
+  const go = (p, t) => p.waitForFunction(t => document.getElementById('go').textContent === t && !document.getElementById('go').disabled, t), dev = p => p.getAttribute('#devs [aria-pressed=true]', 'data-d');
+  const detect = async () => {
+    const p = await open({ known: [], plugged: 'max' }); ok((await p.textContent('#go')) === 'Connect dongle' && await p.isHidden('#chk'), 'first visit: one Connect button'); await p.screenshot({ path: out + '/connect.png' });
+    await p.click('#go'); await go(p, 'Push to Protocol Max'); ok(await dev(p) === 'max' && (await p.locator('#rows tr').count()) === 10 && !(await p.evaluate(() => M.log.length)), 'connecting works out that it is the Max, and writes nothing'); await p.screenshot({ path: out + '/found.png' });
+    await p.evaluate(() => M.unplug('max')); await go(p, 'Connect dongle'); await p.evaluate(() => M.plug('max')); await go(p, 'Push to Protocol Max'); ok(true, 'unplug and replug are noticed');
+    await p.evaluate(() => { M.unplug('max'); M.allowed.add('btr17'); M.plug('btr17'); }); await go(p, 'Push to BTR17'); ok(await dev(p) === 'btr17' && await p.isVisible('#slot'), 'swapping dongles switches by itself');
+    await p.fill('#b0g', '3'); await p.locator('#b0g').blur(); await p.evaluate(() => { M.unplug('btr17'); M.allowed.add('micro'); M.plug('micro'); }); await p.waitForFunction(() => /haven’t switched/.test(document.getElementById('toast').textContent)); ok(await dev(p) === 'btr17' && await p.inputValue('#b0g') === '3.0', 'hand edits are not thrown away by plugging something in');
+    await p.evaluate(() => M.unplug('micro', true)); await go(p, 'Connect dongle'); ok(true, 'a dongle the browser forgets goes back to Connect');
+    const q = await open({ known: ['btr17'] }); await go(q, 'Push to BTR17'); ok(true, 'next visit: found on opening, no question asked');
+    const w = await open({ known: [], wrong: 'other' }); await w.click('#go'); ok(/KA17.*isn’t one of/.test(await said(w, /isn’t one/)), 'an unsupported device is named');
+  };
+  await Promise.all([main, slots, micro, trouble, detect].map(f => f().catch(e => ok(false, f.name + ': ' + e.message.split('\n').slice(0, 5).join(' ')))));
+  ok(!errs.length, 'no script errors ' + errs.join(' | ')); await b.close(); process.exit(bad ? 1 : 0);
+})();
