@@ -12,6 +12,13 @@ const fails = async (f, re) => { try { await f(); return false; } catch (e) { re
   ok(eq(im.bands[1].slice(20), hex('fa 00 c0 00 00 0a 02')), 'Protocol frequency, Q, gain and type equal the capture');
   const fb = HID.image('btr17', [{ type: 'PK', f: 150, g: -3.1, q: .7 }], -2, 160); ok(eq(fb.bands[0], hex('ff e1 00 96 00 46 00')) && fb.pre === -20, 'FiiO band equals a real capture');
   ok(HID.crc8(hex('bb 0b 00 00 16 00')) === 0xc9 && HID.crc8(hex('aa 0a 00 00 20 01 01')) === 0x32, 'FiiO checksum equals two recorded messages');
+  { // questions and answers recorded from a working BTR17 (github.com/Rama-X2/fiio-control-desktop/issues/3)
+    for (const q of ['bb 0b 00 02 18 00 5a ee', 'bb 0b 00 03 16 00 2d ee', 'bb 0b 00 04 17 00 93 ee', 'bb 0b 00 05 15 01 00 f7 ee', 'bb 0b 00 06 15 01 09 e3 ee']) { const b = hex(q); ok(HID.crc8(b.slice(0, -2)) === b.at(-2), 'btr17: checksum equals the recorded ' + q); }
+    const m = use(), D = m.devs.btr17, A = { 0x18: '01 0a 00', 0x16: '01 a0 00', 0x17: '02 ff b5 00' }; let asked = [];
+    D.on = b => { asked.push(b); const i = b[6]; D.reply(hex('bb 0b 00 00 ' + b[4].toString(16) + ' ' + (A[b[4]] || (i === 9 ? '08 09 00 66 27 10 00 4b 00 00' : `08 0${i} 00 78 00 2c 00 46 00 00`)) + ' ee'), 32); };
+    const x = HID.describe(await HID.check('btr17', 160)); ok(x.pre === -7.5 && x.fs[0].g === 12 && x.fs[0].f === 44 && x.fs[0].q === .7 && x.fs[9].f === 10000 && x.fs[9].g === 10.2, 'btr17: reads the recorded answers as that unit’s EQ');
+    ok(asked.length === 13 && asked.every(b => b[0] === 0xBB && b[b[5] + 7] === 0xEE && b.length === b[5] + 8), 'btr17: questions have the recorded shape');
+  }
   for (const k of ['micro', 'max', 'btr17']) {
     const m = use(), D = m.devs[k], fs = fit(k), pre = EQ.preamp(fs, EQ.DEVICES[k]), slot = HID.DEV[k].slots?.[1].id, want = HID.image(k, fs, pre, slot), F = !!slot; let saved, at;
     const before = JSON.stringify(D.flash); await HID.put(want, { backup: b => { saved = b; at = m.log.filter(x => (x[0] === 1 && x[1] === 9) || (x[0] === 0xAA && x[4] !== 0x16)).length; } });
@@ -24,7 +31,8 @@ const fails = async (f, re) => { try { await f(); return false; } catch (e) { re
   for (const [o, k, t] of [[{ drop: 1 }, 'max', 2], [{ drop: 9 }, 'micro', 3]]) { use(o); ok((await HID.put(HID.image(k, fit(k), -9))).tries === t, `${k}: ${o.drop} lost message(s) noticed and written again`); }
   { const m = use({ drop: 999 }); const e = await fails(() => HID.put(HID.image('max', fit('max'), -9)), /doesn’t read back/); ok(e && e.wrote, 'a dongle that never takes it is reported as a failure'); }
   { use({ slot: 255 }); await HID.put(HID.image('max', fit('max'), -9)); ok(true, 'slot byte is echoed'); use({ unset: true }); let b; await HID.put(HID.image('max', fit('max'), -9), { backup: x => b = x }); await HID.put(b); ok(HID.describe(b).fs.every(f => f.g === 0), 'never-used bands are backed up as flat'); }
-  { const m = use({ eqOff: true }); await HID.check('btr17', 160); ok(m.devs.btr17.sw === 0, 'btr17: check leaves the EQ switch'); await HID.put(HID.image('btr17', fit('btr17'), -9, 160)); ok(m.devs.btr17.sw === 1, 'btr17: push turns the EQ on'); }
+  { const m = use(); await HID.put(HID.image('btr17', fit('btr17'), -9, 160)); ok(m.log.every(b => [0x15, 0x16, 0x17, 0x18, 0x19].includes(b[4])), 'btr17: a push sends only the five EQ commands, never the EQ switch'); }
+  { const m = use({ mute: true }); HID.trace.length = 0; const e = await fails(() => HID.put(HID.image('btr17', fit('btr17'), -9, 160)), /didn’t answer when asked for its number of bands.*PEQ isn’t set to OFF/); ok(e && !e.wrote && HID.trace[0].startsWith('FIIO BTR17 2972:88') && HID.trace.filter(x => x[0] === '>').length === 3, 'btr17: silence is explained, with details to copy'); }
   { use({ drift: true }); ok(await HID.put(HID.image('btr17', fit('btr17'), -9, 160)), 'btr17: Q off by a hundredth is accepted'); }
   { const m = use({ dieAfter: 30 }); const e = await fails(() => HID.put(HID.image('max', fit('max'), -9)), /connection .* dropped/); ok(e && e.wrote, 'unplugged halfway is reported, and known to be half written'); }
   { const m = use({ dieAfter: 3 }); const e = await fails(() => HID.put(HID.image('max', fit('max'), -9)), /dropped/); ok(e && !e.wrote, 'unplugged before writing is known to be untouched'); }

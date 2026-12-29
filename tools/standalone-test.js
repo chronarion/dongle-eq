@@ -41,6 +41,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     const q = await open({ known: ['btr17'] }); await go(q, 'Push to BTR17'); ok(true, 'next visit: found on opening, no question asked');
     const w = await open({ known: [], wrong: 'other' }); await w.click('#go'); ok(/KA17.*isn’t one of/.test(await said(w, /isn’t one/)), 'an unsupported device is named');
   };
-  await Promise.all([main, slots, micro, trouble, detect].map(f => f().catch(e => ok(false, f.name + ': ' + e.message.split('\n').slice(0, 5).join(' ')))));
+  const silent = async () => { const p = await open({ known: ['btr17'], mute: true }); await go(p, 'Push to BTR17'); await p.click('#chk'); await said(p, /didn’t answer/); await p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {}); await p.click('#det'); await p.waitForFunction(() => /copied/.test(document.getElementById('toast').textContent) || !document.getElementById('on').hidden); ok(true, 'after a failure the details can be copied'); await p.screenshot({ path: out + '/silent.png' }); };
+  await Promise.all([silent, main, slots, micro, trouble, detect].map(f => f().catch(e => ok(false, f.name + ': ' + e.message.split('\n').slice(0, 5).join(' ')))));
   ok(!errs.length, 'no script errors ' + errs.join(' | ')); await b.close(); process.exit(bad ? 1 : 0);
 })();

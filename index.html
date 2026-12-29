@@ -81,7 +81,7 @@ dialog::backdrop{background:#040a1cb0}dialog>div{padding:18px;display:grid;gap:1
    <div id="slotW"><label for="slot">Save it in</label><select id="slot"></select></div>
    <button class="main" id="go"></button>
    <div class="row"><button id="chk">Check dongle</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore the original EQ</button></div>
-   <p class="note" id="pst" role="status"></p><pre id="on" hidden></pre>
+   <p class="note" id="pst" role="status"></p><pre id="on" hidden></pre><button id="det" hidden>Copy details</button>
   </div>
   <div><label for="tgt">Target</label><div class="row" style="flex-wrap:nowrap"><select id="tgt"></select><button id="star" aria-label="Save target as favourite" aria-pressed="false">☆</button></div><button id="moreT" style="width:100%;margin-top:8px">More targets</button></div>
   <div id="vw" hidden><label for="variant">Measurement</label><select id="variant"></select></div>
@@ -225,7 +225,7 @@ function pushUI(clear) {
   if (clear) { say(''); $('on').hidden = true; }
 }
 const image = () => { const d = EQ.DEVICES[S.dev]; return DONGLE.image(S.dev, fs, EQ.preamp(fs, d), slotOf()); };
-async function run(job) { if (busy) return; busy = true; $('on').hidden = true; pushUI(); try { await job(); } catch (e) { say(e.message, 'err'); } busy = false; await sense(); }
+async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.length = 0; pushUI(); try { await job(); } catch (e) { say(e.message, 'err'); $('det').hidden = false; } busy = false; await sense(); }
 function use(k) { if (S.dev === k) return pushUI(); S.dev = k; keep(); pushUI(true); show(); }
 async function sense() { // follow whatever is plugged in
   if (!live || busy) return; let l = []; try { l = await DONGLE.here(); } catch {} if (busy) return;
@@ -290,6 +290,7 @@ $('drop').onclick = () => { const x = items.find(i => i.id === cur.id); del(x.id
 $('rows').onchange = e => { const m = e.target.id.match(/^b(\d+)([fgq])$/); if (!m) return; const t = e.target, v = parseFloat(t.value), f = fs[m[1]], k = m[2]; if (isFinite(v)) f[k] = +Math.min(+t.max, Math.max(+t.min, v)).toFixed(k === 'f' ? 0 : k === 'g' ? 1 : 2); t.value = k === 'f' ? f.f : f[k].toFixed(k === 'g' ? 1 : 2); edited = true; after(); };
 $('refit').onclick = () => work();
 const text = () => EQ.text(fs, EQ.DEVICES[S.dev]);
+$('det').onclick = async () => { const t = [$('pst').textContent, navigator.userAgent, ...DONGLE.trace].join('\n'); try { await navigator.clipboard.writeText(t); toast('Details copied'); } catch { $('on').textContent = t; $('on').hidden = false; } };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(text()); toast('EQ text copied'); } catch { toast('Copying was blocked by the browser. Use the table instead.'); } };
 const blob = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/plain' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
 $('exp').onclick = async () => { try { await dl.save({ filename: 'my headphones.json', data: JSON.stringify({ app: 'dongle-eq', items }, null, 1) }); } catch { toast('The export didn’t go through.'); } };

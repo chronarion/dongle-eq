@@ -21,18 +21,18 @@ function mockHID(opt = {}) {
     }
   }
   class FiiO extends Dev {
-    constructor(v, p, n, users, off, crc) { super(v, p, n, 7); this.crc = crc; this.off = off; this.users = users; this.cur = off; this.sw = opt.eqOff ? 0 : 1; const e = () => ({ pre: 0, bands: Array.from({ length: 10 }, (_, i) => [0, 0, 32 * 2 ** i >> 8, 32 * 2 ** i & 255, 0, 100, 0]) }); this.flash = Object.fromEntries(Array.from({ length: users }, (_, i) => [160 + i, e()])); this.ram = copy(this.flash); this.saves = []; }
+    constructor(v, p, n, users, off, crc) { super(v, p, n, 7); this.crc = crc; this.off = off; this.users = users; this.cur = off; const e = () => ({ pre: 0, bands: Array.from({ length: 10 }, (_, i) => [0, 0, 32 * 2 ** i >> 8, 32 * 2 ** i & 255, 0, 100, 0]) }); this.flash = Object.fromEntries(Array.from({ length: users }, (_, i) => [160 + i, e()])); this.ram = copy(this.flash); this.saves = []; }
     crc8(a) { let c = 0; for (const x of a) { c ^= x; for (let i = 0; i < 8; i++) c = c & 1 ? c >> 1 ^ 0x8C : c >> 1; } return c; }
     on(b) {
-      const [h, h2, , , cmd, len] = b, d = b.slice(6, 6 + len), S = this.ram[this.cur], say = x => this.reply([h, h2, 0, 0, cmd, x.length, ...x, 0, 0xEE], 65);
+      if (opt.mute) return; const [h, h2, , , cmd, len] = b, d = b.slice(6, 6 + len), S = this.ram[this.cur], say = x => this.reply([h, h2, 0, 0, cmd, x.length, ...x, 0, 0xEE], this.crc ? 32 : 65);
       if (b[7 + len] !== 0xEE) throw Error('bad ending'); if (this.crc && b[6 + len] !== this.crc8(b.slice(0, 6 + len))) throw Error('bad checksum');
       if (cmd === 0x21 || cmd === 0x1B || cmd === 0x1C) throw Error('FACTORY RESET SENT');
       if (h === 0xBB && h2 === 0x0B) {
-        if (cmd === 0x16) return say([this.cur]); if (cmd === 0x18) return say([opt.bands || 10]); if (cmd === 0x1A && this.crc) return say([this.sw]);
+        if (cmd === 0x16) return say([this.cur]); if (cmd === 0x18) return say([opt.bands || 10]); if (cmd === 0x1A && this.crc) return say([0]); // a real BTR17 says 0 here with its EQ working
         if (cmd === 0x17) return S ? say([S.pre >> 8 & 255, S.pre & 255]) : this.reply([0xBB, 0x0B, 0, 0, 0x18, 1, 0, 0, 0xEE], 65);
         if (cmd === 0x15) return say([d[0], ...(S ? S.bands[d[0]] : Array(7).fill(0))]);
       } else if (h === 0xAA && h2 === 0x0A) {
-        if (cmd === 0x16) { if (!opt.stuck) this.cur = d[0]; return say(d); } if (cmd === 0x1A && this.crc) { this.sw = d[0]; return say(d); }
+        if (cmd === 0x16) { if (!opt.stuck) this.cur = d[0]; return say(d); } if (cmd === 0x1A) throw Error('EQ SWITCH WRITTEN');
         if (!S) throw Error('wrote to a factory preset');
         if (cmd === 0x17) { S.pre = (d[0] << 8 | d[1]) << 16 >> 16; return say(d); }
         if (cmd === 0x15) { S.bands[d[0]] = d.slice(1); if (opt.drift) S.bands[d[0]][5]++; return say(d); }
@@ -41,7 +41,7 @@ function mockHID(opt = {}) {
       throw Error('forbidden command ' + b);
     }
   }
-  const devs = { micro: new WP(0xC20F, 'Protocol Micro', 8), max: new WP(0x43CC, 'Protocol Max', 10), btr17: new FiiO(0x2972, 0x0099, 'FIIO BTR17', 10, 240, true), other: new FiiO(0x2972, 0x0001, 'FIIO KA17', 3, 240) };
+  const devs = { micro: new WP(0xC20F, 'Protocol Micro', 8), max: new WP(0x43CC, 'Protocol Max', 10), btr17: new FiiO(0x2972, 0x0088, 'FIIO BTR17', 10, 240, true), other: new FiiO(0x2972, 0x0001, 'FIIO KA17', 3, 240) };
   const allowed = new Set(), ev = new EventTarget(), hid = { addEventListener: (t, f) => ev.addEventListener(t, f), getDevices: async () => [...allowed].filter(k => !devs[k].out && !devs[k].dead).map(k => devs[k]), requestDevice: async ({ filters }) => { const f = filters.find(f => !opt.plugged || (devs[opt.plugged].vendorId === f.vendorId && (!f.productId || f.productId === devs[opt.plugged].productId))); if (opt.cancel) return []; const k = opt.wrong || opt.plugged || Object.keys(devs).find(k => devs[k].vendorId === f.vendorId && (!f.productId || devs[k].productId === f.productId)); allowed.add(k); const twin = { vendorId: devs[k].vendorId, productId: devs[k].productId, productName: devs[k].productName, collections: [{ usagePage: 12, outputReports: [], children: [] }] }; return [twin, devs[k]]; } };
   const plug = k => { devs[k].out = false; ev.dispatchEvent(new Event('connect')); }, unplug = (k, forget) => { devs[k].replug(); devs[k].out = true; if (forget) allowed.delete(k); ev.dispatchEvent(new Event('disconnect')); };
   for (const k of opt.known || []) allowed.add(k);
