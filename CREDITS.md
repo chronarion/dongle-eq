@@ -13,6 +13,10 @@ The curves in `lib.json` and `dongle-eq.html` are resampled from other people's 
 
 Worked out from [devicePEQ](https://github.com/jeromeof/devicePEQ) (Copyright 2024 Jerome O'Flaherty), [Contour](https://github.com/Chronosauros/contour), the messages FiiO's web app sends, and a [recording from a real BTR17](https://github.com/Rama-X2/fiio-control-desktop/issues/3) by leorojasma.
 
+## Photos
+
+The product photos in `pics/` belong to Meze Audio, Sennheiser, Moondrop, CrinEar and FiiO.
+
 ## AutoEq licence
 
 MIT License

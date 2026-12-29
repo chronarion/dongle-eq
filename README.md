@@ -9,11 +9,14 @@ Open **https://chronarion.github.io/dongle-eq/** in Chrome or Edge on a computer
 Or download `dongle-eq.html` and open that instead. It is the same app in one file, and works offline.
 
 1. Plug in the dongle and press **Connect dongle**. The browser asks you to allow it, and the page works out which one it is.
-2. Pick your headphones and a target.
-   **Limit preamp to** keeps more volume by holding back the biggest boosts.
-3. Press **Push**. The page reads the EQ back to check it, and **Undo push** restores what was there before.
+2. Pick your headphones, then a target. Bass, treble and a preamp limit are yours to set. **Limit preamp to** keeps more volume by holding back the biggest boosts.
+3. Click a version in the list to put it on the dongle.
 
-Your collection is saved in that browser only. Use Export and Import to move it.
+Each headphone keeps its own list of versions, such as Harman, Harman with more bass, or another headphone's sound. **New version from this one** makes a copy to change. Click between them, and **Flat**, to compare. After changing a setting, press **Push changes**.
+
+**Same volume as** keeps the version's preamp while flat, so you compare the sound and not the loudness. Turn it off for completely flat. The Protocol Max plays 5 dB quieter by itself while any band boosts, so Flat leaves one narrow boost at 20 kHz, too high to hear, to hold it there.
+
+Your collection is saved in that browser only. Use Export and Import in the "…" menu to move it.
 
 | Dongle | Bands |
 |---|---|
@@ -23,9 +26,14 @@ Your collection is saved in that browser only. Use Export and Import to move it.
 
 The Protocol Max has been tried on a real unit. The other two have only been tested against simulated dongles and published recordings.
 
-**Check dongle** reads the EQ that's on it and draws it as a dotted line on the graph.
+The dongle menu, at the top right, also has:
 
-**Reset to flat** takes the EQ off. It doesn't touch the dongle's other settings. **Flat + preamp** does the same but uses the preamp shown on the page, for comparing with and without EQ at a similar volume. On the BTR17 you can put the EQ in one USER slot and this in another. The Protocol Max plays 5 dB quieter by itself while any band boosts, so this leaves one narrow boost at 20 kHz, too high to hear, to hold it there.
+- **Check what's on it**: reads the EQ on the dongle and draws it as a dotted line on the graph
+- **Undo push** and **Restore what was on it first**
+
+Going flat only takes the EQ off. It doesn't touch the dongle's other settings.
+
+The "…" menu has the filters, an EQ file to download, your own photos, and export and import.
 
 ## Files
 
@@ -35,6 +43,7 @@ The Protocol Max has been tried on a real unit. The other two have only been tes
 - `eq.js`: works out the filters
 - `hid.js`: talks to the dongles
 - `lib.json`, `targets.json`: headphone measurements and target curves
+- `pics/`: photos of the headphones and dongles
 - `tools/my-headphones.json`: the headphones a new copy starts with
 - `tools/`: build scripts and tests
 

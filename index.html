@@ -1,106 +1,136 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Dongle EQ</title>
-<meta name="claude:search" content="A headphone EQ maker for USB DAC dongles. Pick a headphone from a saved collection, pick a target such as Harman or another headphone, and it works out the parametric EQ filters for the chosen dongle, draws the before and after curves, and gives a file or text to load. Navy header, white panels, one large frequency response graph. Also known as an AutoEQ tool, PEQ generator or squiglink-style graph tool.">
+<meta name="claude:search" content="A headphone EQ maker for USB DAC dongles. Pick a headphone from a saved collection, keep several EQ versions of it, such as Harman, more bass or another headphone's sound, and click between them and flat to compare. It works out the parametric EQ filters for the chosen dongle and draws the before and after curves. Near-black page with walnut and copper, a photo of the headphone and dongle, and one large frequency response graph. Also known as an AutoEQ tool, PEQ generator or squiglink-style graph tool.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Text:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gilda+Display&family=Figtree:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eceef3,#070f26);--panel:light-dark(#fff,#0f1a38);--ink:light-dark(#0e1730,#eef1fa);--mute:light-dark(#55607c,#a3aecb);--line:light-dark(#d5dae6,#2a3860);--band:light-dark(#0b1f4b,#0a1531);--tgt:light-dark(#2a6fdb,#4a8df0);--res:light-dark(#e0115f,#f0458a);--raw:light-dark(#8089a0,#8390b3);--don:light-dark(#b86a00,#cf8a1c);--btn:light-dark(#e0115f,#d31a62)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#0f0c0a;--panel:#191411;--raise:#231c17;--ink:#f4ece1;--mute:#b7a898;--line:#352b24;--tgt:#efe3d0;--res:#d5834b;--raw:#8a7d71;--don:#2fa596;--btn:#d5834b;--on:#180d06;--disp:"Gilda Display",Georgia,serif;--text:"Figtree",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0;font-weight:700}
-h1{font-size:32px}h2{font-size:22px}h3{font-size:16px}p{margin:0}
-header{background:var(--band);color:#fff}
-.in{max-width:1240px;margin:auto;padding:20px clamp(16px,4vw,48px)}
+body{margin:0;background:radial-gradient(900px 520px at 12% -120px,#2c1c12,#0000) no-repeat,var(--bg);color:var(--ink);font:15px/1.45 var(--text);overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--disp);line-height:1.15;margin:0;font-weight:400}
+h1{font-size:23px;letter-spacing:.02em}h2{font-size:21px}h3{font-size:17px}p{margin:0}
+.in{max-width:1280px;margin:auto;padding-inline:clamp(14px,2.6vw,32px)}
+header .in{display:flex;align-items:center;gap:12px;padding-block:14px}header h1{flex:1}
 button,select,input,textarea{font:inherit;color:inherit}
-button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer;font-weight:500}
-button.main{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600}
+button,summary{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:var(--raise);cursor:pointer;font-weight:500;transition:background .15s,border-color .15s}
+@media(hover:hover){button:not(:disabled):hover,summary:hover{border-color:#5d4a3c;background:#2b221c}button.main:not(:disabled):hover{background:#e39560;border-color:#e39560}}
+button.main{background:var(--btn);border-color:var(--btn);color:var(--on);font-weight:600}
 button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:3px solid var(--tgt);outline-offset:2px}
+:focus-visible{outline:2px solid var(--tgt);outline-offset:2px}
 [hidden]{display:none!important}
-select,input[type=number],input[type=text],input[type=search],textarea{min-height:44px;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+select,input[type=number],input[type=text],input[type=search],textarea{min-height:44px;width:100%;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--raise)}
+select{appearance:none;padding-right:34px;text-overflow:ellipsis;cursor:pointer;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23b7a898' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.500 1.500L6 6l4.500-4.500'/%3E%3C/svg%3E") right 13px center no-repeat var(--raise)}
+option,optgroup{background:#231c17;color:var(--ink)}
 textarea{padding:10px;min-height:140px;font:14px/1.4 ui-monospace,monospace}
-#hps{display:flex;gap:8px;overflow-x:auto;padding:4px 4px 6px;margin:14px -4px 0;scrollbar-width:thin}
-#hps button{flex:none;background:#ffffff14;border-color:#ffffff3d;color:#fff}
-#hps button[aria-pressed=true]{background:#fff;color:#0b1f4b;border-color:#fff;font-weight:600}
-#hps button small{display:block;font-size:13px;font-weight:400;line-height:1.1;opacity:.85}
-#hps button.two{padding-block:4px}
-#hps button.add{border-style:dashed;background:none}
-main{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
-section{background:var(--panel);border-radius:12px;padding:18px}
-#side{display:grid;gap:18px}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>.grow{flex:1 1 160px}
-.top{justify-content:space-between;align-items:flex-start;margin-bottom:10px}
-label,.lab{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
-.note{color:var(--mute);font-size:14px}
-#devs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#devs button{padding:6px 10px;text-align:left;line-height:1.2}#devs small{display:block;color:var(--mute);font-weight:400;font-size:13px}
-#devs button:last-child:nth-child(odd){grid-column:1/-1}
-#devs .in-use small{font-size:0}#devs .in-use small::after{content:'Plugged in';font-size:13px;color:var(--ink);font-weight:600}
-#devs button[aria-pressed=true]{border-color:var(--res);box-shadow:inset 0 0 0 1px var(--res)}
-#star{width:44px;padding:0;font-size:20px;flex:none}#star[aria-pressed=true]{color:var(--res)}
-input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--res)}
-.sl{display:flex;justify-content:space-between}.sl output{font-weight:500}
-#key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin-bottom:4px}#key span{display:inline-flex;align-items:center;gap:7px}#key i{width:22px;border-top:3px solid}#key [hidden]{display:none}#key button{min-height:28px;padding:0 8px;font-size:13px;margin:-4px 0}
-#plot{position:relative}#g{display:block;width:100%;height:clamp(280px,44vw,440px);touch-action:pan-y}
-#g text{fill:var(--mute);font-size:13px}
-#tip{position:absolute;top:8px;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;white-space:nowrap;box-shadow:0 4px 14px #0003}
-#nums{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:12px;padding-top:14px;border-top:1px solid var(--line)}
-#nums b{display:block;font:700 26px/1.1 "Red Hat Display",system-ui,sans-serif}#nums span{font-size:14px;color:var(--mute)}
-#empty{padding:40px 0;max-width:52ch}#empty h2{margin-bottom:10px}#empty .row{margin-top:16px}
-#low{grid-column:1/-1;display:grid;align-items:start;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
-table{width:100%;border-collapse:collapse;margin:12px 0}th{text-align:left;font-size:14px;color:var(--mute);font-weight:500;padding:4px}td{padding:3px 4px;border-top:1px solid var(--line)}
-td input[type=number]{min-width:0}td:first-child{white-space:nowrap}
-ol{margin:12px 0 0;padding-left:22px}li{margin-bottom:10px}a{color:var(--tgt)}
-footer{color:var(--mute);font-size:14px}footer p{max-width:80ch;margin-bottom:8px}
-dialog{width:min(640px,calc(100vw - 24px));max-height:min(86vh,760px);padding:0;border:0;border-radius:14px;background:var(--panel);color:var(--ink)}
-dialog::backdrop{background:#040a1cb0}dialog>div{padding:18px;display:grid;gap:14px}
-.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button[aria-pressed=true]{border-color:var(--res);box-shadow:inset 0 0 0 1px var(--res)}
+section,.card{background:var(--panel);border:1px solid #2a221d;border-radius:16px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+label,.lab{display:block;font-weight:500;font-size:14px;color:var(--mute);margin-bottom:6px}
+.note{color:var(--mute);font-size:14px}.err{color:#f09a7a;font-weight:500}
+main{display:grid;gap:16px;grid-template-columns:330px minmax(0,1fr);align-items:start;padding-bottom:24px}
+#left,#right{display:grid;gap:16px}
+
+/* pictures sit on a warm lit backdrop, so black gear stays visible */
+.lit{background:radial-gradient(75% 80% at 50% 42%,#e6d3b8,#c6a47f 52%,#8a6446)}
+.lit img{display:block;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
+#hp{overflow:hidden}#tile{position:relative;height:262px;border-radius:15px 15px 0 0;display:grid;place-items:center;isolation:isolate}#tile img{position:absolute;inset:12px 0;height:calc(100% - 24px)}
+#tile.cover{background:#0b0a0a}#tile.cover img{inset:0;height:100%;object-fit:cover;mix-blend-mode:normal}
+#tile.none{background:radial-gradient(75% 80% at 50% 42%,#3a2a1f,#1d1511)}#tile svg{width:104px;stroke:#8f745f;fill:none;stroke-width:1.5}
+#none{display:grid;justify-items:center;gap:14px}
+#hpT{padding:12px 16px 16px}#hps{font:400 26px/1.3 var(--disp);background-color:#0000;border:0;padding:0 26px 0 0;min-height:44px;background-position:right 4px center;border-radius:6px}#hps option{font:16px var(--text)}
+
+#vers{padding:16px}#vers .head{display:grid;grid-template-columns:1fr 46px 58px;font-size:13px;color:var(--mute);align-items:end;padding:0 12px 6px 0}#vers .head span{text-align:right}
+#list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.v{border:1px solid #0000;border-radius:12px}.v.on{background:var(--raise);border-color:#5b4331;box-shadow:inset 3px 0 0 var(--res)}
+.pick{display:grid;grid-template-columns:1fr 46px 58px;align-items:center;width:100%;min-height:54px;padding:8px 12px;border:0;background:none;text-align:left;border-radius:12px;font-weight:400}
+.pick b{display:block;font-weight:500;font-size:16px;line-height:1.3}.pick small{display:block;font-size:13px;color:var(--mute);line-height:1.3}.pick i{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}.pick .at{color:#4fc0b1}.pick .at::before{content:'';display:inline-block;width:7px;height:7px;border-radius:9px;background:var(--don);margin-right:6px;vertical-align:1px}
+.acts{display:flex;gap:4px;padding:0 6px 6px}.acts button{min-height:34px;padding:0 10px;border:0;background:none;color:var(--mute);font-size:14px}.acts input{min-height:40px}
+.sw{display:flex;align-items:center;gap:10px;margin:0;padding:2px 12px 10px;min-height:36px;cursor:pointer;color:var(--ink);font-weight:400}
+.sw input{appearance:none;flex:none;width:36px;height:21px;margin:0;border-radius:20px;background:#4a3c32;position:relative;cursor:pointer;transition:background .15s}.sw input::after{content:'';position:absolute;left:3px;top:3px;width:15px;height:15px;border-radius:50%;background:var(--ink);transition:left .15s}.sw input:checked{background:#a8602f}.sw input:checked::after{left:18px}
+#newV{width:100%;margin-top:10px;background:none;border-style:dashed;border-color:#4a3c32}
+
+#graph{padding:16px 18px 18px}
+#key{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;color:var(--mute);margin-bottom:8px;min-height:28px;align-items:center}#key>span{display:inline-flex;align-items:center;gap:8px}#key i{width:22px;border-top:2.5px solid}#key button{min-height:28px;padding:0 8px;font-size:13px}
+#plot{position:relative}#g{display:block;width:100%;height:clamp(270px,28vw,350px);touch-action:pan-y}
+#g text{fill:var(--mute);font-size:12.5px;font-family:var(--text)}
+#tip{position:absolute;top:8px;pointer-events:none;background:#231c17f2;border:1px solid #4a3c32;border-radius:10px;padding:8px 12px;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#bar{display:flex;flex-wrap:wrap;gap:14px 34px;align-items:end;margin-top:12px;padding-top:16px;border-top:1px solid var(--line)}
+#bar b{display:block;font:400 31px/1 var(--disp)}#bar b small{font-size:17px;color:var(--mute);margin-left:4px}#bar div>span{font-size:14px;color:var(--mute);display:block;margin-top:5px}
+#push{margin-left:auto;display:flex;gap:10px;align-items:center}#go{min-height:50px;padding-inline:24px;font-size:16px}#slotW select{min-height:50px;width:112px}
+#msg{display:grid;gap:8px;margin-top:12px}#msg:empty{display:none}#pst.good{color:#5cc7b8}
+#on{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;margin:0;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px}
+#ctl{padding:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px 24px;align-items:start}
+.sl{display:flex;justify-content:space-between;align-items:baseline}.sl output{font-variant-numeric:tabular-nums;font-weight:500}
+input[type=range]{appearance:none;width:100%;height:32px;margin:0;background:none;cursor:pointer;--a:50%;--b:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,#43362d var(--a),var(--res) var(--a) var(--b),#43362d var(--b))}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,#43362d var(--a),var(--res) var(--a) var(--b),#43362d var(--b))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:radial-gradient(circle,var(--res) 0 3.5px,#f6efe5 4.5px 100%);box-shadow:0 1px 5px #000a}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:radial-gradient(circle,var(--res) 0 3.5px,#f6efe5 4.5px 100%);box-shadow:0 1px 5px #000a}
+#star{width:44px;padding:0;font-size:19px;flex:none;color:var(--mute)}#star[aria-pressed=true]{color:var(--res)}
+
+details.menu{position:relative}summary{list-style:none;display:flex;align-items:center;justify-content:center;gap:12px;user-select:none}summary::-webkit-details-marker{display:none}
+#dots{width:46px;padding:0;font-size:20px;letter-spacing:1px}#dots span{translate:0 -4px}
+#dg summary{padding:5px 16px 5px 5px;border-radius:14px;min-height:62px;text-align:left}#dg summary .lit{width:104px;height:50px;padding:4px 6px;border-radius:9px;flex:none}#dg.tall summary .lit{padding:0}#dg.tall summary img{object-fit:cover;object-position:50% 22%}#dg summary b{display:block;font-weight:500;line-height:1.25}#dg summary small{font-size:13px;color:var(--mute);white-space:nowrap}
+.plug::before{content:'';display:inline-block;width:7px;height:7px;border-radius:9px;background:#6d5f53;margin-right:6px;vertical-align:1px}.plug.yes::before{background:var(--don)}
+.pop{position:absolute;right:0;top:calc(100% + 8px);z-index:8;background:#1e1814;border:1px solid #43362d;border-radius:14px;padding:8px;width:max-content;max-width:calc(100vw - 28px);box-shadow:0 18px 50px #000b}
+.pop>button{display:block;width:100%;text-align:left;border:0;background:none;font-weight:400;border-radius:8px}.pop hr{border:0;border-top:1px solid var(--line);margin:6px 8px}
+#devs{display:grid;grid-template-columns:repeat(3,138px);gap:8px;margin-bottom:6px}#devs button{padding:6px 6px 10px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;line-height:1.25;border-radius:12px}#devs .lit{display:block;height:104px;padding:9px;border-radius:8px;margin-bottom:8px}#devs small{display:block;font-size:13px;font-weight:400;color:var(--mute)}#devs button[aria-pressed=true]{border-color:var(--res)}
+#dgN{padding:4px 16px 8px;max-width:430px}
+
+#empty{padding:44px 20px;max-width:54ch}#empty h2{margin-bottom:10px}#empty .row{margin-top:16px}
+#low{grid-column:1/-1;display:grid;align-items:start;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}#low section{padding:18px}
+table{width:100%;border-collapse:collapse;margin:12px 0}th{text-align:left;font-size:14px;color:var(--mute);font-weight:500;padding:4px}td{padding:3px 4px;border-top:1px solid var(--line)}td:first-child{white-space:nowrap}
+ol{margin:12px 0 0;padding-left:22px}li{margin-bottom:10px}#list li{margin:0}a{color:var(--res)}
+footer{color:var(--mute);font-size:13.5px;padding-bottom:28px}footer p{max-width:100ch;margin-bottom:6px}
+dialog{width:min(640px,calc(100vw - 24px));max-height:min(86vh,760px);padding:0;border:1px solid #43362d;border-radius:16px;background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:#080605c4}dialog>div{padding:18px;display:grid;gap:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button[aria-pressed=true]{border-color:var(--res)}
 #hits{display:grid;max-height:46vh;overflow:auto;margin:0;padding:0;list-style:none}#hits li{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:6px 4px;margin:0}#hits small{display:block;color:var(--mute);font-size:13px}#hits button{flex:none}
-#push{display:grid;gap:8px}#push .main{width:100%;min-height:52px;font-size:17px}#push .row button{flex:1 1 120px}#push p{min-height:1.5em}#push p.good::before{content:'✓ ';font-weight:700}#on{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;margin:0;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px}
-#own{display:grid;gap:12px}.err{color:var(--res);font-weight:500}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 8px 8px 16px;display:flex;gap:12px;align-items:center;z-index:9;max-width:calc(100vw - 32px);min-height:52px}#toast button{background:none;border-color:currentColor}
-@media(max-width:960px){main,#low{grid-template-columns:minmax(0,1fr)}#side{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}}
-@media(max-width:480px){section{padding:14px}td input[type=number]{padding:0 4px}th,td{padding-inline:2px}}
+#own{display:grid;gap:12px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#1a120c;border-radius:12px;padding:6px 6px 6px 16px;display:flex;gap:12px;align-items:center;z-index:9;max-width:calc(100vw - 32px);min-height:52px}#toast button{background:none;border-color:#1a120c55}
+@media(max-width:1080px){main{grid-template-columns:290px minmax(0,1fr)}#ctl{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:860px){main,#low{grid-template-columns:minmax(0,1fr)}#hp{display:grid;grid-template-columns:42% 1fr;align-items:center}#tile{height:190px;border-radius:15px 0 0 15px}#g{height:300px}}
+@media(max-width:560px){#dg summary{padding-right:5px}#dg summary .lit{width:84px}#dg summary>span:last-child{display:none}#ctl{grid-template-columns:minmax(0,1fr)}#tile{height:150px}#push{width:100%;margin:0}#go{flex:1}#devs{grid-template-columns:repeat(3,minmax(0,1fr))}#dg .pop{right:-58px;width:calc(100vw - 28px)}#hp{grid-template-columns:36% 1fr}#hpT{padding:10px 12px}#hps{font-size:20px}#bar{gap:14px 24px}td input[type=number]{padding:0 4px}th,td{padding-inline:2px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<header><div class="in"><h1>Dongle EQ</h1><div id="hps" role="group" aria-label="My headphones"></div><p id="sync" style="font-size:14px;opacity:.85" role="status"></p></div></header>
+<header><div class="in"><h1>Dongle EQ</h1>
+ <details class="menu" id="dg"><summary><span class="lit"><img id="dgP" alt=""></span><span><b id="dgT"></b><small class="plug" id="dgS"></small></span></summary>
+  <div class="pop"><div id="devs" role="group" aria-label="Dongle"></div><p class="note" id="dgN" hidden></p><button id="other" hidden>Connect another dongle</button><button id="chk" hidden>Check what’s on it</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore what was on it first</button></div></details>
+ <details class="menu" id="mn"><summary id="dots" aria-label="More"><span>…</span></summary>
+  <div class="pop"><button id="more">Filters and EQ file</button><hr><button id="photo">Change photo</button><button id="drop" hidden>Remove headphones</button><hr><button id="exp" hidden>Export my collection</button><button id="imp">Import a collection</button></div></details>
+</div></header>
 <main class="in">
- <section>
-  <div class="row top"><div><h2 id="title">Loading measurements…</h2><p class="note" id="from"></p></div><button id="drop" hidden>Remove from collection</button></div>
-  <div id="empty" hidden><h2>No measurement for this one yet</h2><p id="why"></p><div class="row"><button class="main" id="giveCurve">Add its curve</button><button id="findCurve">Search the library</button></div></div>
-  <div id="view" hidden>
-   <div id="key"><span><i style="border-color:var(--raw)"></i>As measured</span><span><i style="border-color:var(--tgt);border-top-style:dashed"></i><span id="kt">Target</span></span><span><i style="border-color:var(--res)"></i>With EQ</span><span id="kd" hidden><i style="border-color:var(--don);border-top-style:dotted"></i><span id="kdN"></span><button id="kdX">Hide</button></span></div>
+ <div id="left">
+  <section id="hp" aria-label="Headphones"><div id="tile" class="lit"><img id="pic" alt=""><div id="none" hidden><span id="sil"></span><button id="addPic">Add a photo</button></div></div>
+   <div id="hpT"><select id="hps" aria-label="My headphones"><option>Loading measurements…</option></select><p class="note" id="from"></p></div></section>
+  <section id="vers" hidden><div class="head"><h2>Versions</h2><span>Miss</span><span>Preamp</span></div><ul id="list"></ul><button id="newV">+ New version from this one</button></section>
+ </div>
+ <div id="right">
+  <section id="empty" hidden><h2>No measurement for this one yet</h2><p id="why"></p><div class="row"><button class="main" id="giveCurve">Add its curve</button><button id="findCurve">Search the library</button></div></section>
+  <section id="graph" hidden>
+   <div id="key"><span><i style="border-color:var(--raw)"></i>As measured</span><span><i style="border-color:var(--tgt);border-top-style:dashed"></i><span id="kt">Target</span></span><span id="ke"><i style="border-color:var(--res)"></i><span id="keN">With EQ</span></span><span id="kd" hidden><i style="border-color:var(--don);border-top-style:dotted"></i><span id="kdN"></span><button id="kdX">Hide</button></span></div>
    <div id="plot"><svg id="g" role="img" aria-label="Frequency response before and after EQ, against the target"></svg><div id="tip" hidden></div></div>
-   <div id="nums"><div><b id="n0"></b><span>average miss now</span></div><div><b id="n1"></b><span id="n1L">average miss with EQ</span></div><div><b id="n2"></b><span>preamp</span></div></div>
-   <p class="note" id="capN" style="margin-top:10px"></p><p class="note" id="warn" style="margin-top:10px"></p>
-  </div>
- </section>
- <section id="side">
-  <div><span class="lab" id="devL">Dongle</span><div id="devs" role="group" aria-label="Dongle"></div></div>
-  <div id="push" hidden>
-   <div id="slotW"><label for="slot">Save it in</label><select id="slot"></select></div>
-   <button class="main" id="go"></button>
-   <div class="row"><button id="chk">Check dongle</button><button id="flat">Reset to flat</button><button id="flatP">Flat + preamp</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore original</button></div>
-   <p class="note" id="pst" role="status"></p><pre id="on" hidden></pre><button id="det" hidden>Copy details</button>
-  </div>
-  <div><label for="tgt">Target</label><div class="row" style="flex-wrap:nowrap"><select id="tgt"></select><button id="star" aria-label="Save target as favourite" aria-pressed="false">☆</button></div><button id="moreT" style="width:100%;margin-top:8px">More targets</button></div>
-  <div id="vw" hidden><label for="variant">Measurement</label><select id="variant"></select></div>
-  <div>
-   <div class="sl"><label for="bass">Bass</label><output id="bassO"></output></div><input type="range" id="bass" min="-6" max="6" step="0.5" value="0">
-   <div class="sl"><label for="treb">Treble</label><output id="trebO"></output></div><input type="range" id="treb" min="-6" max="6" step="0.5" value="0">
-   <label for="top" style="margin-top:8px">Correct up to</label><select id="top"><option value="6000">6 kHz, safest</option><option value="8000">8 kHz</option><option value="10000" selected>10 kHz</option><option value="16000">16 kHz, least reliable</option></select>
-   <label for="cap" style="margin-top:12px">Limit preamp to</label><select id="cap"><option value="99" selected>No limit</option><option value="10">−10 dB</option><option value="8">−8 dB</option><option value="6">−6 dB</option><option value="4">−4 dB</option><option value="2">−2 dB</option><option value="0">0 dB, cuts only</option></select>
-  </div>
- </section>
+   <div id="bar"><div><b id="n0"></b><span>average miss now</span></div><div><b id="n1"></b><span id="n1L">with EQ</span></div><div><b id="n2"></b><span>preamp</span></div>
+    <div id="push" hidden><div id="slotW"><select id="slot" aria-label="Save it in"></select></div><button class="main" id="go"></button></div></div>
+   <div id="msg"><p class="note" id="pst" role="status" hidden></p><pre id="on" hidden></pre><button id="det" hidden>Copy details</button><p class="note" id="capN" hidden></p><p class="note" id="warn" hidden></p></div>
+  </section>
+  <section id="ctl" hidden aria-label="Settings for this version">
+   <div><label for="tgt">Target</label><div class="row" style="flex-wrap:nowrap"><select id="tgt"></select><button id="star" aria-label="Save target as favourite" aria-pressed="false">☆</button></div></div>
+   <div id="vw"><label for="variant">Measurement</label><select id="variant"></select></div>
+   <div><label for="cap">Limit preamp to</label><select id="cap"><option value="99" selected>No limit</option><option value="10">−10 dB</option><option value="8">−8 dB</option><option value="6">−6 dB</option><option value="4">−4 dB</option><option value="2">−2 dB</option><option value="0">0 dB, cuts only</option></select></div>
+   <div><div class="sl"><label for="bass">Bass</label><output id="bassO"></output></div><input type="range" id="bass" min="-6" max="6" step="0.5" value="0"></div>
+   <div><div class="sl"><label for="treb">Treble</label><output id="trebO"></output></div><input type="range" id="treb" min="-6" max="6" step="0.5" value="0"></div>
+   <div><label for="top">Correct up to</label><select id="top"><option value="6000">6 kHz</option><option value="8000">8 kHz</option><option value="10000" selected>10 kHz</option><option value="16000">16 kHz</option></select></div>
+  </section>
+ </div>
  <div id="low" hidden>
-  <section><div class="row top"><h2>Filters</h2><button id="refit" hidden>Undo my edits</button></div>
-   <div class="row"><button class="main" id="save" hidden>Download EQ file</button><button id="copy">Copy EQ text</button></div>
+  <section><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>Filters</h2><button id="refit" hidden>Undo my edits</button></div>
+   <div class="row"><button id="save" hidden>Download EQ file</button><button id="copy">Copy EQ text</button></div>
    <table><thead><tr><th>Type</th><th>Frequency, Hz</th><th>Gain, dB</th><th>Q</th></tr></thead><tbody id="rows"></tbody></table><p class="note" id="lim"></p></section>
   <section><h2 id="howT"></h2><ol id="how"></ol></section>
  </div>
 </main>
-<footer class="in"><p>Measurements come from oratory1990, Super Review, Kuulokenurkka, kr0mka and Jaytiss through the AutoEq project, plus Jaytiss and Hu-Fi for the Moondrop Psyche and Foxtoldmeso for the Meze ARTA and the headphones measured alongside it. Your own pair, pads, tips and seal will differ a little, so use this as a starting point and trust your ears.</p><p id="credit" hidden>The dongle connection builds on protocol work by devicePEQ (© 2024 Jerome O’Flaherty) and Contour. It isn’t made or endorsed by CrinEar or FiiO.</p>
- <div class="row"><button id="exp" hidden>Export my collection</button><button id="imp">Import a collection</button><input type="file" id="impF" accept=".json,application/json" aria-label="Collection file" hidden></div></footer>
+<footer class="in"><p id="sync" role="status"></p><p>Measurements come from oratory1990, Super Review, Kuulokenurkka, kr0mka, Jaytiss, Hu-Fi and Foxtoldmeso, many of them through the AutoEq project. Your own pair, pads, tips and seal will differ a little, so trust your ears. Photos belong to their makers.</p><p id="credit" hidden>The dongle connection builds on protocol work by devicePEQ (© 2024 Jerome O’Flaherty) and Contour. This isn’t made or endorsed by CrinEar, FiiO or any headphone maker.</p></footer>
+<input type="file" id="impF" accept=".json,application/json" aria-label="Collection file" hidden><input type="file" id="picF" accept="image/*" aria-label="Photo" hidden>
 <dialog id="dlg" aria-labelledby="dT"><div><div class="row" style="justify-content:space-between"><h2 id="dT"></h2><button id="dX">Close</button></div>
  <div class="tabs"><button id="tLib">Search library</button><button id="tOwn">Add my own curve</button></div>
  <div id="lib"><label for="q">Name</label><input type="search" id="q" placeholder="HD 650, Blessing, Sundara…" autocomplete="off"><p class="note" id="qn" style="margin-top:8px" role="status"></p><ul id="hits"></ul></div>
@@ -117,18 +147,22 @@ const OTHER_RIG = ['Foxtoldmeso']; // measured on a different type of rig, then 
 const FORM = { o: 'Over-ear', i: 'In-ear' }, POP = {
   o: ['Sennheiser HD 600', 'Sennheiser HD 650', 'Sennheiser HD 800 S', 'Focal Utopia 2022', 'Focal Clear Mg', 'HIFIMAN Arya Organic', 'HIFIMAN Edition XS', 'HIFIMAN Susvara', 'Audeze LCD-X (2021)', 'AKG K371', 'Beyerdynamic DT 1990 (balanced earpads)', 'Apple AirPods Max'],
   i: ['Moondrop Blessing 3', 'Moondrop Variations', 'Moondrop x Crinacle DUSK', '7Hz x Crinacle Zero 2', 'Truthear Hexa', 'ThieAudio Monarch MKIII', 'Sennheiser IE 600', 'Sennheiser IE 900', '64 Audio U12t (m15 Apex module)', 'Etymotic ER4SR', 'Apple AirPods Pro'] };
-let LIB = [], STD = [], items = [], fs = [], edited = false, err = null, cur = null, tgt = null, undo = null, adding = 'hp', fixing = null, dl = null, toastT;
-const S = { hp: null, dev: 'micro', t: { o: 's:Harman over-ear 2018', i: 's:Harman in-ear 2019' }, bass: 0, treb: 0, top: 10000, cap: 99 };
+let LIB = [], STD = [], items = [], fs = [], edited = false, cur = null, tgt = null, undo = null, adding = 'hp', fixing = null, dl = null, more = false, naming = null, toastT;
+// t, bass, treb, top and cap are the settings last used, which a new version starts from
+const S = { hp: null, dev: 'micro', t: { o: 's:Harman over-ear 2018', i: 's:Harman in-ear 2019' }, bass: 0, treb: 0, top: 10000, cap: 99, sel: {}, flat: false, even: true };
 const keep = () => { try { localStorage.setItem('dongle-eq', JSON.stringify(S)); } catch {} };
 try { Object.assign(S, JSON.parse(localStorage.getItem('dongle-eq')) || {}); } catch {}
 if (!EQ.DEVICES[S.dev]) S.dev = 'micro';
 
 /* ---- saved collection: account storage where available, else this browser ---- */
-let col = null, ready = false;
+let col = null, ready = false; const soon = {}; // edits waiting to go to account storage
 const local = () => { try { localStorage.setItem('dongle-eq-items', JSON.stringify(items)); } catch {} };
 const fail = () => { $('sync').textContent = 'That change could not be saved. Check your connection and try again.'; };
-function put(it) { items = [...items.filter(x => x.id !== it.id), it].sort(order); const { id, ...d } = it; if (col) col.doc(id).set(d).catch(fail); else local(); }
-function del(id) { items = items.filter(x => x.id !== id); if (col) col.doc(id).delete().catch(fail); else local(); }
+function put(it, slow) {
+  items = [...items.filter(x => x.id !== it.id), it].sort(order); if (!col) return local();
+  const { id, ...d } = it, go = () => { delete soon[id]; col?.doc(id).set(d).catch(fail); }; clearTimeout(soon[id]?.tm); if (slow) soon[id] = { it, tm: setTimeout(go, 400) }; else go();
+}
+function del(id) { items = items.filter(x => x.id !== id); clearTimeout(soon[id]?.tm); delete soon[id]; if (col) col.doc(id).delete().catch(fail); else local(); }
 const order = (a, b) => (a.at || 0) - (b.at || 0), nid = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 async function connect() {
   let db = null, uid = null;
@@ -138,13 +172,14 @@ async function connect() {
   const late = setTimeout(() => { $('sync').textContent = 'Your saved collection is taking a while to load.'; }, 10000);
   col.onSnapshot(s => {
     if (!s.metadata.fromCache) { clearTimeout(late); $('sync').textContent = ''; ready = true; }
-    items = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => x.name && x.kind).sort(order); show();
+    const wait = Object.values(soon).map(x => x.it), l = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => (x.name || x.kind === 'ver') && x.kind);
+    items = [...l.filter(x => !soon[x.id]), ...wait].sort(order); show();
   }, () => { clearTimeout(late); col = null; ready = true; $('sync').textContent = 'Your saved collection could not be reached. Changes now stay on this page.'; show(); });
 }
 
 /* ---- lookups ---- */
 const find = (n, s) => LIB.find(x => x.n === n && (!s || x.s === s)), vals = it => it.v || (it.lib && find(it.lib.n, it.lib.s)?.v) || null;
-const base = n => n.replace(/\(.*?\)/g, '').replace(/\bII\b/, '2').trim().toLowerCase();
+const bare = n => n.replace(/\s*\(.*?\)/g, '').trim(), base = n => bare(n).replace(/\bII\b/, '2').toLowerCase();
 const hps = () => items.filter(x => x.kind === 'hp'), favs = () => items.filter(x => x.kind === 'target');
 function current() {
   const h = hps().find(x => x.id === S.hp) || hps()[0]; if (h) return h;
@@ -158,60 +193,121 @@ function target(k, form) {
   if (t === 'm') { const x = hps().find(x => x.id === r), v = x && x.form === form && vals(x); return v ? { n: x.name, v, s: x.lib?.s, ref: x.lib ? `h:${x.lib.n}|${x.lib.s}` : null, own: x } : null; }
 }
 
+/* ---- pictures ---- */
+const PICS = [[/\barta\b/i, 'arta'], [/empyrean (2|ii)\b/i, 'empyrean2'], [/hd ?800 ?s\b/i, 'hd800s'], [/\b109 ?pro/i, '109pro'], [/\bpsyche\b/i, 'psyche', 1]], pic = k => window.DATA?.pics?.[k] || `pics/${k}.webp`;
+const SIL = { o: '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M18 62C14 6 86 6 82 62"/><path d="M27 62C25 22 75 22 73 62"/><rect x="12" y="54" width="18" height="34" rx="9"/><rect x="70" y="54" width="18" height="34" rx="9"/></svg>', i: '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M30 34c12-6 26 2 26 17S44 73 33 68 20 40 30 34z"/><path d="M55 45l13-5a5 5 0 0 1 6 6l-3 10-15 3"/><path d="M36 69c0 14 8 12 8 26"/></svg>' };
+let mine = {}; try { mine = JSON.parse(localStorage.getItem('dongle-eq-pics')) || {}; } catch {}
+function picture() {
+  const p = cur.id && mine[cur.id] || (m => m && { src: pic(m[1]), cover: m[2] })(PICS.find(m => m[0].test(cur.name) || m[0].test(cur.lib?.n || '')));
+  $('tile').className = p ? (p.cover ? 'cover' : 'lit') : 'none'; $('pic').hidden = !p; $('none').hidden = !!p; $('sil').innerHTML = p ? '' : SIL[cur.form]; $('addPic').hidden = !cur.id; $('photo').hidden = !cur.id; $('photo').textContent = p ? 'Change photo' : 'Add a photo';
+  if (p && $('pic').getAttribute('src') !== p.src) { $('pic').src = p.src; $('pic').alt = cur.name; }
+}
+$('addPic').onclick = $('photo').onclick = () => $('picF').click();
+$('picF').onchange = async e => {
+  const f = e.target.files[0], id = cur.id; e.target.value = ''; if (!f || !id) return;
+  try {
+    const b = await createImageBitmap(f), k = Math.min(1, 720 / Math.max(b.width, b.height)), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); c.width = b.width * k; c.height = b.height * k; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+    const white = [[1, 1], [c.width - 2, 1], [1, c.height - 2], [c.width - 2, c.height - 2]].every(([a, b]) => Math.min(...x.getImageData(a, b, 1, 1).data) > 238); // a cut-out on white sits on the lit backdrop; anything else fills the frame
+    mine[id] = { src: c.toDataURL('image/webp', .82), cover: !white }; localStorage.setItem('dongle-eq-pics', JSON.stringify(mine)); picture();
+  } catch { toast('That photo couldn’t be saved. Try a smaller one, as a JPEG or PNG.'); picture(); }
+};
+
+/* ---- versions: each headphone keeps several EQs to flip between ---- */
+let ex = []; // versions of the example headphone, which isn't saved
+const NEW = () => ({ kind: 'ver', hp: cur.id || 'ex', form: cur.form, t: S.t[cur.form], bass: S.bass, treb: S.treb, top: S.top, cap: S.cap });
+function vers() { let l = cur.id ? items.filter(x => x.kind === 'ver' && x.hp === cur.id) : ex; if (!l.length) { const v = { id: 'd-' + (cur.id || 'ex').slice(0, 60), ...NEW(), at: Date.now() }; l = [v]; if (ready || !cur.id) store(v); } return l; }
+const store = (v, slow) => { if (cur.id) put(v, slow); else ex = [...ex.filter(x => x.id !== v.id), v].sort(order); };
+const ver = () => { const l = vers(); return l.find(v => v.id === S.sel[cur.id || 'ex']) || l[0]; };
+function setV(p) { // changes the version you're on, and saves it
+  const v = { ...ver(), ...p }; for (const k in v) if (v[k] === undefined) delete v[k]; S.sel[cur.id || 'ex'] = v.id; S.flat = false;
+  S.t[cur.form] = v.t; for (const k of ['bass', 'treb', 'top', 'cap']) S[k] = v[k]; store(v, true); keep();
+}
+const aim = v => target(v.t || '', cur.form) || target(cur.form === 'o' ? 's:Harman over-ear 2018' : 's:Harman in-ear 2019', cur.form);
+const memo = new Map();
+function calc(v) { // the filters for a version, and how close they get
+  const d = EQ.DEVICES[S.dev], h = vals(cur), t = aim(v), own = v.ed?.[S.dev], key = [S.dev, v.bass, v.treb, v.top, v.cap, JSON.stringify(own || 0), t.v.join(), h.join()].join('|'); if (memo.has(key)) return memo.get(key);
+  const H = h.map(x => x / 10), T = t.v.map(x => x / 10), tw = new Float64Array(120); EQ.response({ type: 'LS', f: 105, g: v.bass, q: EQ.BUTTER }, tw); EQ.response({ type: 'HS', f: 5000, g: v.treb, q: EQ.BUTTER }, tw);
+  const err = T.map((x, i) => x + tw[i] - H[i]), fs = own ? own.map(f => ({ ...f })) : EQ.fitWithin(err, d, v.top, v.cap), c = EQ.curve(fs, d), top = Math.min(v.top, 10000), off = T.map((x, i) => x - H[i]); // bass and treble change what the EQ aims for, never the target itself
+  const r = { H, T, err, fs, c, top, now: EQ.miss(off, top), miss: EQ.miss(off.map((e, i) => e - c[i]), top), pre: EQ.preamp(fs, d) }; if (memo.size > 60) memo.clear(); memo.set(key, r); return r;
+}
+const db = x => sg(x).replace('.0', ''), std = { o: 'Harman over-ear 2018', i: 'Harman in-ear 2019' };
+const MAKER = /^(Sennheiser|Focal|HIFIMAN|Audeze|AKG|Beyerdynamic|Apple|Moondrop|Meze|Truthear|ThieAudio|64 Audio|Etymotic|Sony|Bose|Dan Clark Audio|ZMF|Final|Grado|Audio-Technica|FiiO|Shure|Campfire Audio)\s+(?=\S)/i;
+const named = v => { if (v.name) return v.name; const t = aim(v), like = /^h:/.test(t.ref || '') || t.own; return (like ? 'Like ' + bare(t.n).replace(MAKER, '') : t.n === std[cur.form] ? 'Harman' : t.n.replace(/ (over|in)-ear (?=\d)/, ' ')) + (v.bass ? `, bass ${db(v.bass)}` : '') + (v.treb ? `, treble ${db(v.treb)}` : ''); };
+const about = v => { const t = aim(v), o = []; if (v.name && v.bass) o.push(`bass ${db(v.bass)}`); if (v.name && v.treb) o.push(`treble ${db(v.treb)}`); if (v.cap < 99) o.push(`preamp limit ${v.cap ? '−' + v.cap : 0}`); if (v.ed?.[S.dev]) o.push('edited by hand'); if (v.name) o.unshift(bare(t.n)); const s = o.join(', '); return s ? s[0].toUpperCase() + s.slice(1) : bare(t.n); };
+function list() {
+  if (naming && $('nm')) return; const on = S.flat ? 'flat' : ver().id, h = USB && live && here.includes(S.dev) ? hold[bk()] : null, seen = {}, busyAt = document.activeElement?.dataset?.v, l = vers(), one = l.length < 2;
+  const row = (id, n, s, miss, pre) => `<button class="pick" data-v="${esc(id)}" aria-pressed="${on === id}"><span><b>${esc(n)}</b><small>${esc(s)}</small>${h?.vid === id ? '<small class="at">On the dongle</small>' : ''}</span><i>${miss.toFixed(1)}</i><i>${db(pre)}</i></button>`;
+  const ref = calc(ver());
+  $('list').innerHTML = l.map(v => { const r = calc(v), n = named(v), k = n + '|' + about(v), m = seen[k] = (seen[k] || 0) + 1; return `<li class="v ${on === v.id ? 'on' : ''}">${row(v.id, m > 1 ? `${n} (${m})` : n, about(v), r.miss, r.pre)}${on !== v.id ? '' : naming === v.id ? `<form class="acts" id="nmF"><input type="text" id="nm" maxlength="60" aria-label="Name of this version" value="${esc(n)}"><button>Save</button></form>` : `<div class="acts"><button data-a="ren">Rename</button>${one ? '' : '<button data-a="del">Delete</button>'}</div>`}</li>`; }).join('')
+    + `<li class="v ${on === 'flat' ? 'on' : ''}">${row('flat', 'Flat', 'No EQ', ref.now, S.even ? ref.pre : 0)}<label class="sw"><input type="checkbox" id="even" ${S.even ? 'checked' : ''}>Same volume as ${esc(named(ver()))}</label></li>`;
+  if (busyAt) [...$('list').querySelectorAll('.pick')].find(b => b.dataset.v === busyAt)?.focus();
+  if (naming) { $('nm').focus(); $('nm').select(); }
+}
+function pick(id) { naming = null; S.flat = id === 'flat'; if (!S.flat) S.sel[cur.id || 'ex'] = id; keep(); show(); pushNow(true); }
+$('list').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; if (b.dataset.v) return pick(b.dataset.v);
+  if (b.dataset.a === 'ren') { naming = ver().id; list(); }
+  if (b.dataset.a === 'del') { const v = ver(), n = named(v), had = cur.id; if (had) del(v.id); else ex = ex.filter(x => x.id !== v.id); show(); toast(`${n} deleted`, () => { if (had) put(v); else ex = [...ex, v].sort(order); S.sel[had || 'ex'] = v.id; S.flat = false; }); }
+};
+const rename = () => { if (!naming || !$('nm')) return; const t = $('nm').value.trim().slice(0, 60), v = ver(); naming = null; if (t !== named(v)) store({ ...v, name: t }); show(); };
+$('list').addEventListener('submit', e => { e.preventDefault(); rename(); });
+$('list').addEventListener('focusout', e => { if (e.target.id === 'nm') setTimeout(rename); });
+$('list').addEventListener('keydown', e => { if (e.target.id === 'nm' && e.key === 'Escape') { e.target.value = named(ver()); rename(); } });
+$('list').onchange = e => { if (e.target.id !== 'even') return; S.even = e.target.checked; keep(); work(); $('even').focus(); if (S.flat) pushNow(true); };
+$('newV').onclick = () => { const { name, ...v } = ver(), n = { ...v, id: nid(), at: Date.now() }; store(ver()); store(n); S.sel[cur.id || 'ex'] = n.id; S.flat = false; keep(); show(); $('tgt').focus(); };
+
 /* ---- drawing ---- */
 function show() {
   if (!LIB.length) return;
-  cur = current();
-  $('hps').innerHTML = hps().map(h => { const m = !vals(h); return `<button data-id="${esc(h.id)}" class="${m ? 'two' : ''}" aria-pressed="${h.id === cur.id}">${esc(h.name)}${m ? '<small>needs a curve</small>' : ''}</button>`; }).join('') + '<button class="add">+ Add headphones</button>';
-  const v = vals(cur); $('title').textContent = cur.name; $('drop').hidden = !cur.id;
-  $('from').textContent = !cur.id ? (ready ? 'An example. Add your own headphones to start your collection.' : 'Example while your collection loads.') : cur.lib ? `${FORM[cur.form]}, measured by ${cur.lib.s}` : v ? `${FORM[cur.form]}, your own curve` : FORM[cur.form];
-  $('empty').hidden = !!v; $('view').hidden = $('low').hidden = !v;
+  cur = current(); const v = vals(cur);
+  $('hps').innerHTML = hps().map(h => `<option value="${esc(h.id)}">${esc(h.name)}${vals(h) ? '' : ', needs a curve'}</option>`).join('') + (cur.id ? '' : `<option value="">${esc(cur.name)}</option>`) + '<option value="+">Add headphones…</option>'; $('hps').value = cur.id || '';
+  $('drop').hidden = !cur.id; $('drop').textContent = `Remove ${cur.name}`; picture();
+  $('from').textContent = !cur.id ? (ready ? 'An example. Choose Add headphones above to start your own collection.' : 'Example while your collection loads.') : cur.lib ? `${FORM[cur.form]}, measured by ${cur.lib.s}` : v ? `${FORM[cur.form]}, your own curve` : FORM[cur.form];
+  $('empty').hidden = !!v; $('graph').hidden = $('ctl').hidden = $('vers').hidden = !v; $('low').hidden = !v || (live && !more); $('more').hidden = !v || !live; $('more').textContent = more ? 'Hide filters and EQ file' : 'Filters and EQ file';
   $('why').textContent = `${cur.name} isn’t in the measurement library. Once someone publishes its frequency response, paste it or upload the file here and the EQ appears straight away.`;
   const vs = cur.id && cur.lib ? LIB.filter(x => x.f === cur.form && base(x.n) === base(cur.lib.n)) : []; $('vw').hidden = vs.length < 2;
   $('variant').innerHTML = vs.map(x => `<option value="${esc(x.n + '|' + x.s)}" ${x.n === cur.lib.n && x.s === cur.lib.s ? 'selected' : ''}>${esc((x.n.match(/\((.*)\)/) || [])[1] || 'Standard')}, ${esc(x.s)}</option>`).join('');
-  $('devs').innerHTML = Object.entries(EQ.DEVICES).map(([k, d]) => `<button data-d="${k}" aria-pressed="${k === S.dev}">${d.name}<small>${d.maker}, ${d.bands} bands</small></button>`).join('');
-  pushUI(); targets(); $('bass').value = S.bass; $('treb').value = S.treb; $('top').value = S.top; $('cap').value = S.cap; if (!$('cap').value) $('cap').value = S.cap = 99;
-  if (v) work();
+  $('devs').innerHTML = Object.entries(EQ.DEVICES).map(([k, d]) => `<button data-d="${k}" aria-pressed="${k === S.dev}"><span class="lit"><img src="${pic(k)}" alt=""></span>${d.name}<small>${d.bands} bands</small><small class="plug"></small></button>`).join('');
+  $('dgP').src = pic(S.dev); $('dgT').textContent = EQ.DEVICES[S.dev].name; $('dg').classList.toggle('tall', EQ.DEVICES[S.dev].maker === 'FiiO');
+  if (v) { targets(); const x = ver(); $('bass').value = x.bass; $('treb').value = x.treb; $('top').value = x.top; $('cap').value = x.cap; if (!$('cap').value) { setV({ cap: 99 }); $('cap').value = 99; } work(); } else pushUI();
 }
 function targets() {
   const f = cur.form, opt = (k, n) => `<option value="${esc(k)}">${esc(n)}</option>`, grp = (l, o) => o.length ? `<optgroup label="${l}">${o.join('')}</optgroup>` : '';
   const pop = POP[f].map(n => find(n, cur.lib?.s) || find(n)).filter(x => x && x.n !== cur.lib?.n), list = [];
-  if (!target(S.t[f] || '', f)) S.t[f] = f === 'o' ? 's:Harman over-ear 2018' : 's:Harman in-ear 2019';
+  let at = ver().t; if (!target(at || '', f)) at = 's:' + std[f];
   const kin = OTHER_RIG.includes(cur.lib?.s) ? LIB.filter(x => x.f === f && x.s === cur.lib.s && base(x.n) !== base(cur.lib.n)) : [];
   $('tgt').innerHTML = grp('Favourites', favs().filter(x => x.form === f).map(x => opt('f:' + x.id, x.name))) + grp('Target curves', STD.filter(x => x.f === f).map(x => opt('s:' + x.n, x.n)))
-    + grp('Sound like: measured on the same rig', kin.map(x => opt(`h:${x.n}|${x.s}`, x.n))) + grp('Sound like one of mine', hps().filter(x => x.form === f && x.id !== cur.id && vals(x)).map(x => opt('m:' + x.id, x.name))) + grp('Sound like', pop.filter(x => !kin.includes(x)).map(x => opt(`h:${x.n}|${x.s}`, x.n)));
-  $('tgt').value = S.t[f]; if ($('tgt').value !== S.t[f]) { $('tgt').insertAdjacentHTML('beforeend', opt(S.t[f], target(S.t[f], f).n)); $('tgt').value = S.t[f]; }
-  tgt = target(S.t[f], f); const on = !!tgt.fav; $('star').setAttribute('aria-pressed', on); $('star').textContent = on ? '★' : '☆'; $('star').setAttribute('aria-label', on ? 'Remove target from favourites' : 'Save target as favourite');
+    + grp('Sound like: measured on the same rig', kin.map(x => opt(`h:${x.n}|${x.s}`, x.n))) + grp('Sound like one of mine', hps().filter(x => x.form === f && x.id !== cur.id && vals(x)).map(x => opt('m:' + x.id, x.name))) + grp('Sound like', pop.filter(x => !kin.includes(x)).map(x => opt(`h:${x.n}|${x.s}`, x.n))) + '<option value="+">More targets…</option>';
+  $('tgt').value = at; if ($('tgt').value !== at) { $('tgt').insertAdjacentHTML('afterbegin', opt(at, target(at, f).n)); $('tgt').value = at; }
+  tgt = target(at, f); const on = !!tgt.fav; $('star').setAttribute('aria-pressed', on); $('star').textContent = on ? '★' : '☆'; $('star').setAttribute('aria-label', on ? 'Remove target from favourites' : 'Save target as favourite');
 }
 let T = null, H = null;
-function work(keepEdits) {
-  const d = EQ.DEVICES[S.dev]; H = vals(cur).map(x => x / 10); const tw = new Float64Array(120);
-  EQ.response({ type: 'LS', f: 105, g: S.bass, q: EQ.BUTTER }, tw); EQ.response({ type: 'HS', f: 5000, g: S.treb, q: EQ.BUTTER }, tw);
-  T = tgt.v.map(x => x / 10); err = T.map((x, i) => x + tw[i] - H[i]); // bass and treble change what the EQ aims for, never the target itself
-  if (!keepEdits) { fs = EQ.fitWithin(err, d, S.top, S.cap); edited = false; }
-  rows(); after();
+function work() {
+  const v = ver(), r = calc(v); H = r.H; T = r.T; fs = r.fs.map(f => ({ ...f })); edited = !!v.ed?.[S.dev]; tgt = aim(v);
+  rows(); after(v, r);
 }
 function rows() {
   const d = EQ.DEVICES[S.dev], N = { PK: 'Peak', LS: 'Low shelf', HS: 'High shelf' };
   $('rows').innerHTML = fs.map((f, i) => `<tr><td>${N[f.type]}</td>${[['f', 20, 20000, 1, 'frequency'], ['g', d.min, d.max, .1, 'gain'], ['q', d.qmin, d.qmax, .01, 'Q']].map(([k, a, b, s, l]) => `<td><input type="number" id="b${i}${k}" min="${a}" max="${b}" step="${s}" value="${k === 'f' ? f.f : f[k].toFixed(k === 'g' ? 1 : 2)}" aria-label="Band ${i + 1} ${l}"></td>`).join('')}</tr>`).join('');
   $('lim').textContent = `${d.name}: ${d.bands} bands, ${d.min} to +${d.max} dB each${d.hs ? '' : ', no high shelf'}. ${d.shelfQ === 1 ? 'It reads a shelf’s Q differently, so 1.00 here is a normal gentle shelf.' : ''}`;
 }
-function after() {
-  const d = EQ.DEVICES[S.dev], c = EQ.curve(fs, d), top = Math.min(S.top, 10000), left = err.map((e, i) => e - c[i]), off = T.map((x, i) => x - H[i]), own = S.bass || S.treb;
-  $('refit').hidden = !edited; $('kt').textContent = tgt.n; $('bassO').textContent = sg(S.bass) + ' dB'; $('trebO').textContent = sg(S.treb) + ' dB';
-  $('n0').textContent = EQ.miss(off, top).toFixed(1) + ' dB'; $('n1').textContent = EQ.miss(off.map((e, i) => e - c[i]), top).toFixed(1) + ' dB'; $('n1L').textContent = own ? 'average miss with EQ and your bass/treble' : 'average miss with EQ'; $('n2').textContent = sg(EQ.preamp(fs, d)).replace('.0', '') + ' dB';
-  const p = EQ.preamp(fs, d), full = S.cap < 99 ? EQ.preamp(EQ.fit(err, d, S.top), d) : 0; let far = 0; if (full < -S.cap) left.forEach((x, i) => { if (EQ.GRID[i] <= top && x > (far ? left[far] : 0)) far = i; });
-  $('capN').textContent = p < -S.cap ? `Your edits need ${sg(p).replace('.0', '')} dB, past your limit of ${S.cap ? '−' + S.cap : 0} dB.` : full < -S.cap && !edited ? `Your limit saves ${p - full} dB of volume. In exchange, the biggest boosts stop short of ${own ? 'what you asked for' : 'the target'}, by up to ${left[far].toFixed(1)} dB near ${EQ.GRID[far] < 1000 ? Math.round(EQ.GRID[far] / 5) * 5 + ' Hz' : (EQ.GRID[far] / 1000).toFixed(1) + ' kHz'}.` : '';
-  const a = cur.lib?.s, b = tgt.s, odd = [a, b].find(s => OTHER_RIG.includes(s)); // the same source on both sides needs no warning
-  $('warn').textContent = a && a === b ? '' : odd ? `${odd} used a different type of test rig, so ${odd === a ? 'this headphone’s' : 'this target’s'} curve was converted to make them comparable. Trust it up to about 5 kHz. Above that it can be 2 to 3 dB off, so try “Correct up to 6 kHz” if the treble sounds wrong.${odd === a ? ' Targets under “Measured on the same rig” don’t have this problem.' : ''}` : b && a ? `These two were measured on different equipment (${a} and ${b}), so treat the treble match as approximate.` : '';
-  how(); pushUI(); draw(H.map((x, i) => x + c[i])); keep();
+function after(v, r) {
+  const d = EQ.DEVICES[S.dev], own = v.bass || v.treb, p = S.flat ? (S.even ? r.pre : 0) : r.pre, big = (x, u = 'dB') => `${x}<small>${u}</small>`, fill = (id, x) => { const a = 50 + x / 12 * 100; $(id).style.setProperty('--a', Math.min(50, a) + '%'); $(id).style.setProperty('--b', Math.max(50, a) + '%'); };
+  $('refit').hidden = !edited; $('kt').textContent = tgt.n; $('keN').textContent = named(v); $('ke').hidden = S.flat; $('bassO').textContent = v.bass ? db(v.bass) + ' dB' : '0'; $('trebO').textContent = v.treb ? db(v.treb) + ' dB' : '0'; fill('bass', v.bass); fill('treb', v.treb);
+  $('n0').innerHTML = big(r.now.toFixed(1)); $('n1').innerHTML = big((S.flat ? r.now : r.miss).toFixed(1)); $('n1L').textContent = S.flat ? 'flat, no EQ' : own ? 'with EQ and your bass/treble' : 'with EQ'; $('n2').innerHTML = big(db(p));
+  const full = v.cap < 99 ? EQ.preamp(EQ.fit(r.err, d, v.top), d) : 0, left = r.err.map((e, i) => e - r.c[i]); let far = 0; if (full < -v.cap) left.forEach((x, i) => { if (G[i] <= r.top && x > (far ? left[far] : 0)) far = i; });
+  const note = (id, t) => { $(id).textContent = t; $(id).hidden = !t; };
+  note('capN', S.flat ? '' : r.pre < -v.cap ? `Your edits need ${db(r.pre)} dB, past your limit of ${v.cap ? '−' + v.cap : 0} dB.` : full < -v.cap && !edited ? `The limit saves ${r.pre - full} dB of volume. The biggest boosts stop up to ${left[far].toFixed(1)} dB short, near ${G[far] < 1000 ? Math.round(G[far] / 5) * 5 + ' Hz' : (G[far] / 1000).toFixed(1) + ' kHz'}.` : '');
+  const a = cur.lib?.s, b = tgt.s, odd = [a, b].find(s => OTHER_RIG.includes(s)); // the same source on both sides needs no note
+  note('warn', a && a !== b && odd ? 'Measured on a different type of rig from the target, so it’s less certain above 5 kHz.' : '');
+  how(); list(); pushUI(); draw(S.flat ? H : H.map((x, i) => x + r.c[i])); keep();
 }
 const USB = typeof DONGLE !== 'undefined', live = USB && DONGLE.ready(); // the copy that runs outside Claude can write to the dongle
 function how() {
   const d = EQ.DEVICES[S.dev], link = (u, t) => `<a href="${u}">${t}</a>`, fiio = d.maker !== 'CrinEar', byHand = `Open ${link('https://fiiocontrol.fiio.com/', 'FiiO Control')} in Chrome or Edge with the ${d.name} plugged in, and connect.`;
   $('howT').textContent = live ? 'How pushing works' : `Load it onto the ${d.name}`;
-  $('how').innerHTML = (live ? [`Plug in your dongle${fiio ? ' in its USB mode' : ''}, pause your music, and close any other EQ tool or app that uses it.`, 'Press Connect dongle and allow it. The browser insists on asking you once. After that the page spots it by itself, though some dongles have to be allowed again each time they’re plugged in.', 'Press Push.',
-      'What’s on the dongle is copied first, so you can undo. Then the EQ is written and read back to make sure it matches.', 'The first time, unplug the dongle, plug it back in and press Check dongle (press Connect first if it shows). That shows it was saved for good.']
+  $('how').innerHTML = (live ? [`Plug in your dongle${fiio ? ' in its USB mode' : ''}, pause your music, and close any other EQ tool or app that uses it.`, 'Press Connect dongle and allow it. The browser insists on asking you once. After that the page spots it by itself, though some dongles have to be allowed again each time they’re plugged in.', 'Click a version, or Flat, and it’s written to the dongle. After changing a setting, press Push changes.',
+      'What’s on the dongle is copied first, and the EQ is read back afterwards. Undo push is in the dongle menu at the top.', 'The first time, unplug the dongle, plug it back in and choose Check what’s on it in the dongle menu. That shows it was saved for good.']
     : [...(USB ? ['This browser can’t write to a dongle. Open this page in Chrome or Edge on a computer to push straight from here, or do it this way:'] : []),
       ...(S.dev === 'btr17' ? [byHand, 'Choose a USER slot, then type in the table and the preamp shown here.', 'Save it there.', 'Don’t push to the BTR17 from Crinacle’s tool for now. It saves with a command that FiiO’s own app uses for a factory reset.']
       : [`Plug the ${d.name} into a computer and open ${link('https://eq.hangout.audio/', 'Crinacle’s EQ tool')} in Chrome or Edge.`, 'Download the EQ file here. In the tool’s equalizer panel, press Import and choose it.',
@@ -219,52 +315,60 @@ function how() {
 }
 
 /* ---- the dongle ---- */
-let busy = false, here = [], saved = {}; // saved: per dongle and slot, the EQ before the last push (prev) and before the first (orig)
+let busy = false, again = false, here = [], saved = {}; const hold = {}; // saved: per dongle and slot, the EQ before the last push (prev) and before the first (orig). hold: what we know is on it now
 try { saved = JSON.parse(localStorage.getItem('dongle-eq-backups')) || {}; } catch {}
-const slotOf = () => DONGLE.DEV[S.dev].slots ? S.slot?.[S.dev] || 160 : 0, bk = () => S.dev + ':' + slotOf(), say = (m, c = '') => { $('pst').textContent = m; $('pst').className = c || 'note'; };
+const slotOf = () => DONGLE.DEV[S.dev].slots ? S.slot?.[S.dev] || 160 : 0, bk = () => S.dev + ':' + slotOf(), say = (m, c = '') => { $('pst').textContent = m; $('pst').className = c || 'note'; $('pst').hidden = !m; };
 function pushUI(clear) {
-  $('push').hidden = !live; if (!live) return; const d = EQ.DEVICES[S.dev], sl = DONGLE.DEV[S.dev].slots, b = saved[bk()], v = vals(cur);
+  const d = EQ.DEVICES[S.dev], on = here.includes(S.dev), v = vals(cur); $('dgS').textContent = !live ? `${d.bands} bands` : on ? 'Plugged in' : 'Not connected'; $('dgS').className = live ? 'plug' + (on ? ' yes' : '') : '';
+  for (const x of $('devs').children) { const y = here.includes(x.dataset.d), s = x.querySelector('.plug'); x.disabled = busy; s.hidden = !y; s.textContent = 'Plugged in'; s.classList.toggle('yes', y); }
+  $('dgN').hidden = live; $('dgN').textContent = USB ? 'To write to a dongle, open this page in Chrome or Edge on a computer.' : 'This copy is for planning. The web version writes to the dongle.';
+  $('push').hidden = !live; if (!live) return; const sl = DONGLE.DEV[S.dev].slots, b = saved[bk()], h = hold[bk()];
   $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${x.name}</option>`).join(''); if (sl) $('slot').value = slotOf();
-  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = $('flat').hidden = $('flatP').hidden = !on; $('flatP').disabled = busy || !v; $('chk').disabled = $('flat').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
+  let same = false; if (on && v && h) try { same = DONGLE.same(h.im, image()); } catch {}
+  $('go').textContent = !on ? here.length ? `Connect ${d.name}` : 'Connect dongle' : same ? 'Push again' : h && v && h.vid === (S.flat ? 'flat' : ver().id) ? 'Push changes' : `Push to ${d.name}`; $('go').className = same ? '' : 'main'; $('go').disabled = busy || (on && !v);
+  $('chk').hidden = !on; $('other').hidden = !on; $('chk').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = $('other').disabled = busy;
   $('undoP').hidden = !on || !b?.prev; $('orig').hidden = !on || !b?.orig || DONGLE.same(b.orig, b.prev);
-  if (clear) { say(''); $('on').hidden = true; } if (R) draw();
+  if (clear) { say(''); $('on').hidden = true; } if (R && v) draw();
 }
-const image = () => { const d = EQ.DEVICES[S.dev]; return DONGLE.image(S.dev, fs, EQ.preamp(fs, d), slotOf()); };
-async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.length = 0; pushUI(); try { await job(); } catch (e) { say(e.message, 'err'); $('det').hidden = false; } busy = false; await sense(); }
-function use(k) { if (S.dev === k) return pushUI(); S.dev = k; keep(); pushUI(true); show(); }
-async function sense() { // follow whatever is plugged in
-  if (!live || busy) return; let l = []; try { l = await DONGLE.here(); } catch {} if (busy) return;
-  const fresh = l.filter(k => !here.includes(k)); here = l; if (seen && !l.includes(seen.k.split(':')[0])) seen = null; // unplugged, so it could change
-  if (fresh.length && !fresh.includes(S.dev) && (!here.includes(S.dev) || fresh.length === 1)) { if (edited) toast(`${EQ.DEVICES[fresh[0]].name} plugged in. Your edits are for the ${EQ.DEVICES[S.dev].name}, so I haven’t switched.`); else return use(fresh[0]); }
-  pushUI();
-}
-async function put1(im, done) {
-  const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
-  try {
-    await DONGLE.put(im, { step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); } }); // a half-written EQ never replaces the good copy
-    saved[k].dirty = false; keepB(); say(done, 'good'); if (seen) know(im);
-  } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or press Undo push.`) : e; }
-}
-const where = () => EQ.DEVICES[S.dev].name + (DONGLE.DEV[S.dev].slots ? ', ' + $('slot').selectedOptions[0].textContent : '');
-$('go').onclick = () => here.includes(S.dev) ? run(() => put1(image(), `On the ${where()}: ${cur.name} to ${tgt.n}. Read back and it matches.`)) : run(async () => { const k = await DONGLE.allow(); here = [...new Set([...here, k])]; use(k); say(`${EQ.DEVICES[k].name} connected.`, 'good'); });
+const eqOf = v => { const r = calc(v); return DONGLE.image(S.dev, r.fs, r.pre, slotOf()); };
 const flat = () => { // takes the EQ off, and only that: never a factory reset
   const fs = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].slice(0, EQ.DEVICES[S.dev].bands).map(f => ({ type: 'PK', f, g: 0, q: 1 }));
   return DONGLE.image(S.dev, fs, 0, slotOf());
 };
-$('flat').onclick = () => run(() => put1(flat(), `The ${where()} is flat now, with no EQ. It may play louder than before. Undo push brings the old EQ back.`));
-$('flatP').onclick = () => run(() => { // the page's preamp, not the one already in that slot
-  const eq = image(), p = DONGLE.describe(eq).pre, more = DONGLE.DEV[S.dev].slots ? ' To compare, push the EQ to another slot and switch between the two.' : ' To compare, press Push to hear the EQ again.';
-  return put1(DONGLE.quiet(flat(), eq), `The ${where()} is flat now, with ${p ? `the ${sg(p).replace('.0', '')} dB preamp from this page` : 'no preamp, because the EQ on this page needs none'}.${more}`);
-});
+const image = () => !S.flat ? eqOf(ver()) : S.even ? DONGLE.quiet(flat(), eqOf(ver())) : flat(); // flat takes the page's preamp, not the one already in that slot
+const which = im => { if (!vals(cur)) return null; if (DONGLE.describe(im).fs.every(f => !f.g)) return 'flat'; return vers().find(v => { try { return DONGLE.same(im, eqOf(v)); } catch { return false; } })?.id || null; };
+async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.length = 0; pushUI(); try { await job(); } catch (e) { again = false; say(e.message, 'err'); $('det').hidden = false; } busy = false; if (vals(cur)) list(); if (again) { again = false; return pushNow(); } await sense(); }
+function pushNow(quiet) { // clicking a version while the last one is still being written sends the newest click when it's done
+  if (!live || !here.includes(S.dev) || !vals(cur)) return; if (busy) { again = true; return; }
+  const n = named(ver()), p = calc(ver()).pre; return run(() => put1(image(), !S.flat ? `“${n}” is on the ${where()}.` : S.even && p ? `The ${where()} is flat, at the same volume as “${n}” (${db(p)} dB).` : `The ${where()} is flat, at full volume.`, S.flat ? 'flat' : ver().id));
+}
+function use(k) { if (S.dev === k) return pushUI(); S.dev = k; keep(); pushUI(true); show(); }
+async function sense() { // follow whatever is plugged in
+  if (!live || busy) return; let l = []; try { l = await DONGLE.here(); } catch {} if (busy) return;
+  const fresh = l.filter(k => !here.includes(k)), gone = Object.keys(hold).filter(k => !l.includes(k.split(':')[0])); gone.forEach(k => delete hold[k]); here = l; if (seen && !l.includes(seen.k.split(':')[0])) seen = null; // unplugged, so it could change
+  if (fresh.length && !fresh.includes(S.dev) && (!here.includes(S.dev) || fresh.length === 1)) return use(fresh[0]);
+  pushUI(); if (gone.length && vals(cur)) list();
+}
+async function put1(im, done, vid) {
+  const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
+  try {
+    await DONGLE.put(im, { step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); delete hold[k]; } }); // a half-written EQ never replaces the good copy
+    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(done, 'good'); if (seen) know(im);
+  } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or choose Undo push in the dongle menu.`) : e; }
+}
+const where = () => EQ.DEVICES[S.dev].name + (DONGLE.DEV[S.dev].slots ? ', ' + $('slot').selectedOptions[0].textContent : '');
+const allow = () => run(async () => { const k = await DONGLE.allow(); here = [...new Set([...here, k])]; use(k); say(`${EQ.DEVICES[k].name} connected.`, 'good'); });
+$('go').onclick = () => here.includes(S.dev) ? pushNow() : allow(); $('other').onclick = allow;
 $('undoP').onclick = () => run(() => put1(saved[bk()].prev, `The EQ from before is back on the ${where()}.`));
 $('orig').onclick = () => run(() => put1(saved[bk()].orig, `The original EQ is back on the ${where()}.`));
 $('chk').onclick = () => run(async () => {
-  say('Reading the dongle…'); const im = await DONGLE.check(S.dev, slotOf()); know(im); const dots = vals(cur) ? ' It’s the dotted line on the graph.' + (seen.odd ? ' It also has a type of filter I can’t draw.' : '') : ''; let match = false; try { match = !!vals(cur) && DONGLE.same(im, image()); } catch {}
-  if (match) return say(`The ${where()} holds exactly the EQ on this page.${dots}`, 'good');
-  const x = DONGLE.describe(im), on = x.fs.filter(f => f.g); say(!on.length && x.pre && !match ? `The ${where()} is flat, with a ${sg(x.pre).replace('.0', '')} dB preamp.${dots}` : on.length || x.pre ? `The ${where()} holds a different EQ from this page.${dots}` : `The ${where()} has no EQ on it. It’s flat.${dots}`);
-  if (on.length || x.pre) { $('on').textContent = `Preamp ${x.pre} dB\n` + on.map(f => `${{ PK: 'Peak', LS: 'Low shelf', HS: 'High shelf' }[f.type] || 'Other'}  ${f.f} Hz  ${sg(f.g)} dB  Q ${f.q.toFixed(2)}`).join('\n'); $('on').hidden = false; }
+  say('Reading the dongle…'); const im = await DONGLE.check(S.dev, slotOf()), id = which(im), x = DONGLE.describe(im), on = x.fs.filter(f => f.g), v = vers => vers.find(v => v.id === id); hold[bk()] = { im, vid: id }; know(im);
+  const dots = vals(cur) ? ' It’s the dotted line on the graph.' + (seen.odd ? ' It also has a type of filter I can’t draw.' : '') : '';
+  if (id && id !== 'flat') return say(`“${named(v(vers()))}” is on the ${where()}.${dots}`, 'good');
+  say(!on.length && x.pre ? `The ${where()} is flat, with a ${db(x.pre)} dB preamp.${dots}` : on.length || x.pre ? `The ${where()} holds an EQ that isn’t one of these versions.${dots}` : `The ${where()} has no EQ on it. It’s flat.${dots}`);
+  if (on.length) { $('on').textContent = `Preamp ${x.pre} dB\n` + on.map(f => `${{ PK: 'Peak', LS: 'Low shelf', HS: 'High shelf' }[f.type] || 'Other'}  ${f.f} Hz  ${sg(f.g)} dB  Q ${f.q.toFixed(2)}`).join('\n'); $('on').hidden = false; }
 });
-$('slot').onchange = e => { S.slot = { ...S.slot, [S.dev]: +e.target.value }; keep(); pushUI(true); };
+$('slot').onchange = e => { S.slot = { ...S.slot, [S.dev]: +e.target.value }; keep(); pushUI(true); if (vals(cur)) list(); };
 // What a read found on the dongle, drawn as this headphone would sound with it. Later pushes keep it up to date.
 let R = null, seen = null;
 const know = im => { const x = DONGLE.describe(im), ok = f => f.type !== '?' && f.f > 0 && f.q > 0; seen = { k: bk(), n: where(), fs: x.fs.filter(f => f.g && ok(f)), odd: x.fs.some(f => f.type === '?') }; draw(); };
@@ -274,59 +378,64 @@ const X = (f, w) => 34 + (w - 44) * Math.log(f / 20) / Math.log(1000), svg = $('
 function draw(r) {
   if (r) R = r; const w = svg.clientWidth, h = svg.clientHeight; if (!R || !w) return;
   const D = held(); $('kd').hidden = !D; if (D) $('kdN').textContent = 'On the ' + seen.n;
-  const m = Math.max(12, ...[H, T, R, ...(D ? [D] : [])].flatMap(a => a.map((x, i) => G[i] < 15000 ? Math.abs(x) : 0))), lim = Math.ceil(m / 5) * 5, Y = v => 10 + (h - 36) * (lim - v) / (2 * lim);
-  const path = a => 'M' + a.map((v, i) => X(G[i], w).toFixed(1) + ' ' + Y(Math.max(-lim, Math.min(lim, v))).toFixed(1)).join('L'), a = [], x0 = X(S.top, w);
+  const all = [H, T, R, ...(D ? [D] : [])].flatMap(a => a.filter((x, i) => G[i] < 15000)), hi = Math.max(10, Math.ceil((Math.max(...all) + .5) / 5) * 5), lo = Math.min(-10, Math.floor((Math.min(...all) - .5) / 5) * 5), Y = v => 10 + (h - 36) * (hi - v) / (hi - lo);
+  const path = a => 'M' + a.map((v, i) => X(G[i], w).toFixed(1) + ' ' + Y(Math.max(lo, Math.min(hi, v))).toFixed(1)).join('L'), a = [], x0 = X(ver().top, w);
   a.push(`<rect x="${x0}" y="10" width="${Math.max(0, w - 10 - x0)}" height="${h - 36}" fill="var(--line)" opacity=".35"/>`);
-  for (let v = -lim; v <= lim; v += 5) a.push(`<line x1="34" x2="${w - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" ${v ? 'opacity=".6"' : ''}/><text x="28" y="${Y(v) + 4}" text-anchor="end">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}</text>`);
-  for (const [f, l] of [[20, '20'], [50, '50'], [100, '100'], [200, '200'], [500, '500'], [1000, '1k'], [2000, '2k'], [5000, '5k'], [10000, '10k'], [20000, '20k Hz']]) if (w > 480 || ![50, 500, 5000, 20000].includes(f)) a.push(`<line x1="${X(f, w)}" x2="${X(f, w)}" y1="10" y2="${h - 26}" stroke="var(--line)" opacity=".6"/><text x="${X(f, w)}" y="${h - 8}" text-anchor="${f === 20000 ? 'end' : 'middle'}">${l}</text>`);
-  if (w - 10 - x0 > 84) a.push(`<text x="${x0 + 6}" y="26">left alone</text>`);
-  a.push(`<path d="${path(H)}" fill="none" stroke="var(--raw)" stroke-width="2"/><path d="${path(R)}" fill="none" stroke="var(--res)" stroke-width="3" stroke-linejoin="round"/><path d="${path(T)}" fill="none" stroke="var(--tgt)" stroke-width="2" stroke-dasharray="7 5"/>${D ? `<path d="${path(D)}" fill="none" stroke="var(--don)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="0.1 7"/>` : ''}<line id="cx" y1="10" y2="${h - 26}" stroke="var(--ink)" visibility="hidden"/>`);
+  for (let v = lo; v <= hi; v += 5) a.push(`<line x1="34" x2="${w - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" ${v ? 'opacity=".45"' : ''}/><text x="28" y="${Y(v) + 4}" text-anchor="end">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}</text>`);
+  for (const [f, l] of [[20, '20'], [50, '50'], [100, '100'], [200, '200'], [500, '500'], [1000, '1k'], [2000, '2k'], [5000, '5k'], [10000, '10k'], [20000, '20k Hz']]) if ((w > 480 || ![50, 500, 5000].includes(f)) && (w > 620 || f < 20000)) a.push(`<line x1="${X(f, w)}" x2="${X(f, w)}" y1="10" y2="${h - 26}" stroke="var(--line)" opacity=".45"/><text x="${X(f, w)}" y="${h - 8}" text-anchor="${f === 20000 ? 'end' : 'middle'}">${l}</text>`);
+  if (w - 10 - x0 > 92) a.push(`<text x="${x0 + 6}" y="26">not corrected</text>`);
+  a.push(`<path d="${path(H)}" fill="none" stroke="var(--raw)" stroke-width="${S.flat ? 2.75 : 1.75}"/>${S.flat ? '' : `<path d="${path(R)}" fill="none" stroke="var(--res)" stroke-width="10" stroke-linejoin="round" opacity=".13" class="glow"/><path d="${path(R)}" fill="none" stroke="var(--res)" stroke-width="2.75" stroke-linejoin="round"/>`}<path d="${path(T)}" fill="none" stroke="var(--tgt)" stroke-width="1.75" stroke-dasharray="6 5"/>${D ? `<path d="${path(D)}" fill="none" stroke="var(--don)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="0.1 7"/>` : ''}<line id="cx" y1="10" y2="${h - 26}" stroke="var(--ink)" visibility="hidden"/>`);
   svg.innerHTML = a.join('');
 }
 const ro = new ResizeObserver(() => draw()); ro.observe(svg);
 svg.onpointermove = e => {
   if (!R) return; const w = svg.clientWidth, x = e.clientX - svg.getBoundingClientRect().left, i = Math.max(0, Math.min(119, Math.round(119 * (x - 34) / (X(G[119], w) - 34)))), px = X(G[i], w), t = $('tip'), c = $('cx');
   c.setAttribute('x1', px); c.setAttribute('x2', px); c.setAttribute('visibility', 'visible');
-  t.innerHTML = `<b>${G[i] < 1000 ? Math.round(G[i]) + ' Hz' : (G[i] / 1000).toFixed(1) + ' kHz'}</b><br>As measured ${sg(H[i])} dB<br>Target ${sg(T[i])} dB<br>With EQ ${sg(R[i])} dB${(D => D ? `<br>On the dongle ${sg(D[i])} dB` : '')(held())}`; t.hidden = false;
+  t.innerHTML = `<b>${G[i] < 1000 ? Math.round(G[i]) + ' Hz' : (G[i] / 1000).toFixed(1) + ' kHz'}</b><br>As measured ${sg(H[i])} dB<br>Target ${sg(T[i])} dB${S.flat ? '' : `<br>With EQ ${sg(R[i])} dB`}${(D => D ? `<br>On the dongle ${sg(D[i])} dB` : '')(held())}`; t.hidden = false;
   t.style.left = (px > w / 2 ? px - t.offsetWidth - 12 : px + 12) + 'px';
 };
 svg.onpointerleave = () => { $('tip').hidden = true; $('cx')?.setAttribute('visibility', 'hidden'); };
-
 /* ---- actions ---- */
+for (const m of document.querySelectorAll('details.menu')) m.querySelector('.pop').addEventListener('click', e => { if (e.target.closest('button')) m.open = false; });
+document.addEventListener('pointerdown', e => { for (const m of document.querySelectorAll('details.menu[open]')) if (!m.contains(e.target)) m.open = false; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const m of document.querySelectorAll('details.menu[open]')) { m.open = false; m.querySelector('summary').focus(); } });
 function toast(m, u) { clearTimeout(toastT); const t = $('toast'); t.firstChild.textContent = m; undo = u; t.lastChild.hidden = !u; t.hidden = false; toastT = setTimeout(() => { t.hidden = true; }, u ? 8000 : 3000); }
 $('toast').lastChild.onclick = () => { $('toast').hidden = true; undo?.(); show(); };
-$('hps').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.className === 'add') return open('hp'); S.hp = b.dataset.id; keep(); show(); };
-$('devs').onclick = e => { const b = e.target.closest('button'); if (b) { S.dev = b.dataset.d; keep(); if (live) pushUI(true); show(); $('devs').querySelector('[aria-pressed=true]').focus(); } };
-$('tgt').onchange = e => { S.t[cur.form] = e.target.value; keep(); targets(); if (vals(cur)) work(); };
-$('variant').onchange = e => { const [n, s] = e.target.value.split('|'); put({ ...items.find(x => x.id === cur.id), lib: { n, s } }); show(); };
-for (const k of ['bass', 'treb', 'top', 'cap']) $(k).oninput = e => { S[k] = +e.target.value; if (vals(cur)) work(); else keep(); };
+$('hps').onchange = e => { const id = e.target.value; if (id === '+') { e.target.value = cur.id || ''; return open('hp'); } S.hp = id; S.flat = false; naming = null; keep(); show(); };
+$('devs').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.d !== S.dev) { S.dev = b.dataset.d; keep(); if (live) pushUI(true); show(); } };
+$('tgt').onchange = e => { if (e.target.value === '+') { e.target.value = ver().t; return open('target'); } setV({ t: e.target.value, ed: undefined }); targets(); work(); };
+$('variant').onchange = e => { const [n, s] = e.target.value.split('|'); put({ ...items.find(x => x.id === cur.id), lib: { n, s } }); setV({ ed: undefined }); show(); };
+for (const k of ['bass', 'treb', 'top', 'cap']) $(k).oninput = e => { setV({ [k]: +e.target.value, ed: undefined }); work(); };
 $('star').onclick = () => {
-  if (tgt.fav) { const x = tgt.fav; if (S.t[cur.form] === 'f:' + x.id && x.ref) S.t[cur.form] = x.ref; del(x.id); toast(`${x.name} removed from favourites`, () => put(x)); }
-  else { const x = { id: nid(), kind: 'target', name: tgt.n, form: cur.form, at: Date.now(), ...(tgt.ref ? { ref: tgt.ref } : { v: tgt.v }) }; put(x); S.t[cur.form] = 'f:' + x.id; toast(`${tgt.n} saved to favourites`); }
+  if (tgt.fav) { const x = tgt.fav; if (x.ref) for (const v of items.filter(v => v.kind === 'ver' && v.t === 'f:' + x.id)) put({ ...v, t: x.ref }); del(x.id); toast(`${x.name} removed from favourites`, () => put(x)); }
+  else { const x = { id: nid(), kind: 'target', name: tgt.n, form: cur.form, at: Date.now(), ...(tgt.ref ? { ref: tgt.ref } : { v: tgt.v }) }; put(x); toast(`${tgt.n} saved to favourites`); }
   show();
 };
-$('drop').onclick = () => { const x = items.find(i => i.id === cur.id); del(x.id); S.hp = null; show(); toast(`${x.name} removed`, () => { put(x); S.hp = x.id; }); };
-$('rows').onchange = e => { const m = e.target.id.match(/^b(\d+)([fgq])$/); if (!m) return; const t = e.target, v = parseFloat(t.value), f = fs[m[1]], k = m[2]; if (isFinite(v)) f[k] = +Math.min(+t.max, Math.max(+t.min, v)).toFixed(k === 'f' ? 0 : k === 'g' ? 1 : 2); t.value = k === 'f' ? f.f : f[k].toFixed(k === 'g' ? 1 : 2); edited = true; after(); };
-$('refit').onclick = () => work();
+$('drop').onclick = () => { const l = items.filter(i => i.id === cur.id || (i.kind === 'ver' && i.hp === cur.id)), x = l.find(i => i.kind === 'hp'); l.forEach(i => del(i.id)); S.hp = null; show(); toast(`${x.name} removed`, () => { l.forEach(i => put(i)); S.hp = x.id; }); };
+$('more').onclick = () => { more = !more; show(); if (more) $('low').scrollIntoView({ behavior: 'smooth' }); };
+$('rows').onchange = e => { const m = e.target.id.match(/^b(\d+)([fgq])$/); if (!m) return; const t = e.target, v = parseFloat(t.value), f = fs[m[1]], k = m[2]; if (isFinite(v)) f[k] = +Math.min(+t.max, Math.max(+t.min, v)).toFixed(k === 'f' ? 0 : k === 'g' ? 1 : 2); setV({ ed: { ...ver().ed, [S.dev]: fs } }); work(); };
+$('refit').onclick = () => { setV({ ed: undefined }); work(); };
 const text = () => EQ.text(fs, EQ.DEVICES[S.dev]);
 $('det').onclick = async () => { const t = [$('pst').textContent, navigator.userAgent, ...DONGLE.trace].join('\n'); try { await navigator.clipboard.writeText(t); toast('Details copied'); } catch { $('on').textContent = t; $('on').hidden = false; } };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(text()); toast('EQ text copied'); } catch { toast('Copying was blocked by the browser. Use the table instead.'); } };
 const blob = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/plain' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
 $('exp').onclick = async () => { try { await dl.save({ filename: 'my headphones.json', data: JSON.stringify({ app: 'dongle-eq', items }, null, 1) }); } catch { toast('The export didn’t go through.'); } };
 $('imp').onclick = () => $('impF').click();
+const okV = x => /^[\w-]{1,64}$/.test(x.hp) && typeof x.t === 'string' && x.t.length < 320 && ['bass', 'treb', 'top', 'cap'].every(k => Number.isFinite(x[k]));
+const cleanV = x => { const v = { id: x.id, kind: 'ver', hp: x.hp, form: x.form, t: x.t, bass: x.bass, treb: x.treb, top: x.top, cap: x.cap, at: +x.at || 0 }; if (typeof x.name === 'string' && x.name) v.name = x.name.slice(0, 60); for (const k in EQ.DEVICES) if (Array.isArray(x.ed?.[k]) && x.ed[k].length <= EQ.DEVICES[k].bands && x.ed[k].every(f => ['PK', 'LS', 'HS'].includes(f?.type) && [f.f, f.g, f.q].every(Number.isFinite))) (v.ed ||= {})[k] = x.ed[k].map(({ type, f, g, q }) => ({ type, f, g, q })); return v; };
 $('impF').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; const str = (x, n) => typeof x === 'string' && x.length > 0 && x.length <= n;
   try {
-    const l = JSON.parse(await f.text()).items.filter(x => /^[\w-]{1,64}$/.test(x.id) && str(x.name, 200) && ['hp', 'target'].includes(x.kind) && FORM[x.form]).map(x => ({ id: x.id, kind: x.kind, name: x.name, form: x.form, at: +x.at || 0,
+    const l = JSON.parse(await f.text()).items.filter(x => /^[\w-]{1,64}$/.test(x.id) && (x.kind === 'ver' ? okV(x) : str(x.name, 200) && ['hp', 'target'].includes(x.kind)) && FORM[x.form]).map(x => x.kind === 'ver' ? cleanV(x) : ({ id: x.id, kind: x.kind, name: x.name, form: x.form, at: +x.at || 0,
       ...(x.lib && str(x.lib.n, 200) && str(x.lib.s, 80) ? { lib: { n: x.lib.n, s: x.lib.s } } : {}), ...(str(x.ref, 300) ? { ref: x.ref } : {}), ...(Array.isArray(x.v) && x.v.length === 120 && x.v.every(Number.isFinite) ? { v: x.v } : {}) }));
-    const had = new Set(items.map(x => x.id)), n = l.filter(x => !had.has(x.id)); n.forEach(put); show(); toast(l.length ? `${n.length} added${l.length - n.length ? `, ${l.length - n.length} already here` : ''}` : 'That file has no headphones in it');
+    const had = new Set(items.map(x => x.id)), n = l.filter(x => !had.has(x.id)), c = a => a.filter(x => x.kind !== 'ver').length; n.forEach(x => put(x)); show(); toast(l.length ? `${c(n)} added${c(l) - c(n) ? `, ${c(l) - c(n)} already here` : ''}` : 'That file has no headphones in it');
   } catch { toast('That isn’t a collection exported from Dongle EQ.'); }
 };
 $('save').onclick = async () => { const n = `${cur.name} to ${tgt.n} (${EQ.DEVICES[S.dev].name}).txt`.replace(/[^\w .()-]+/g, ' '); try { await dl.save({ filename: n, data: text() }); } catch { toast('The download didn’t go through. Copy EQ text works too.'); } };
 
 function open(kind, fix, own) { adding = kind; fixing = fix || null; $('dT').textContent = fix ? `Curve for ${fix.name}` : kind === 'hp' ? 'Add headphones' : 'More targets'; $('q').value = ''; $('oE').textContent = ''; $('own').reset(); $('oN').value = fix ? fix.name : ''; $('oF').value = fix ? fix.form : cur.form; tab(own); if (!$('dlg').open) $('dlg').showModal(); (own ? $('oN') : $('q')).focus(); }
 function tab(own) { $('lib').hidden = own; $('own').hidden = !own; $('tLib').setAttribute('aria-pressed', !own); $('tOwn').setAttribute('aria-pressed', !!own); if (!own) search(); }
-$('tLib').onclick = () => tab(false); $('tOwn').onclick = () => tab(true); $('dX').onclick = () => $('dlg').close(); $('moreT').onclick = () => open('target'); $('giveCurve').onclick = () => open('hp', cur, true); $('findCurve').onclick = () => open('hp', cur);
+$('tLib').onclick = () => tab(false); $('tOwn').onclick = () => tab(true); $('dX').onclick = () => $('dlg').close(); $('giveCurve').onclick = () => open('hp', cur, true); $('findCurve').onclick = () => open('hp', cur);
 let hits = []; const squash = t => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 function search() {
   const w = $('q').value.toLowerCase().split(/\s+/).map(squash).filter(Boolean), pool = adding === 'target' ? LIB.filter(x => x.f === cur.form) : LIB;
@@ -339,7 +448,7 @@ $('hits').onclick = e => { const b = e.target.closest('button'); if (b) { const 
 function add(name, form, src) {
   const it = { id: fixing?.id || nid(), kind: adding, name: fixing?.name || name, form, at: fixing?.at || Date.now(), ...src };
   const same = adding === 'target' && it.ref && favs().find(f => f.ref === it.ref); if (!same) put(it);
-  if (adding === 'hp') S.hp = it.id; else S.t[form] = 'f:' + (same || it).id;
+  if (adding === 'hp') { S.hp = it.id; S.flat = false; } else if (form === cur.form && vals(cur)) setV({ t: 'f:' + (same || it).id, ed: undefined }); else S.t[form] = 'f:' + (same || it).id;
   keep(); $('dlg').close(); show(); toast(adding === 'target' && form !== cur.form ? `${it.name} saved. It appears when ${FORM[form].toLowerCase()} headphones are selected.` : `${it.name} saved`);
 }
 $('own').onsubmit = async e => { e.preventDefault(); try { const t = [...$('oU').files]; const tx = t.length ? await Promise.all(t.map(f => f.text())) : [$('oP').value]; add($('oN').value.trim() || 'My curve', $('oF').value, { v: EQ.parse(tx) }); } catch (x) { $('oE').textContent = x.message; } };
@@ -347,11 +456,11 @@ $('own').onsubmit = async e => { e.preventDefault(); try { const t = [...$('oU')
 async function start(d) {
   if (d?.S) Object.assign(S, d.S);
   try { [LIB, STD] = window.DATA ? [DATA.lib, DATA.targets] : await Promise.all(['lib.json', 'targets.json'].map(u => fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); }))); }
-  catch { $('title').textContent = 'The measurements didn’t load'; $('from').textContent = 'Reload the page to try again.'; return; }
-  show(); if (d?.fs && vals(cur)) { fs = d.fs; edited = true; work(true); }
-  $('credit').hidden = !USB; if (live) { DONGLE.watch(() => setTimeout(sense, 150)); sense(); } connect(); try { dl = window.claude ? await claude.use('downloads') : blob; $('save').hidden = $('exp').hidden = !dl; if (dl) $('copy').className = ''; } catch {}
+  catch { $('hps').innerHTML = '<option>The measurements didn’t load</option>'; $('from').textContent = 'Reload the page to try again.'; return; }
+  show();
+  $('credit').hidden = !USB; if (live) { DONGLE.watch(() => setTimeout(sense, 150)); sense(); } connect(); try { dl = window.claude ? await claude.use('downloads') : blob; $('save').hidden = $('exp').hidden = !dl; } catch {}
 }
-window.claude?.hot?.snapshot?.(() => ({ S, fs: edited ? fs : null }));
+window.claude?.hot?.snapshot?.(() => ({ S }));
 if (window.claude?.hot?.ready) claude.hot.ready(start); else start(window.claude?.hot?.data);
 }
 </script></body></html>
