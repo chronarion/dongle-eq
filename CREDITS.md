@@ -11,11 +11,11 @@ The curves in `lib.json` and `dongle-eq.html` are resampled from other people's 
 
 ## Dongle protocols
 
-Worked out from [devicePEQ](https://github.com/jeromeof/devicePEQ) (Copyright 2024 Jerome O'Flaherty), [Contour](https://github.com/Chronosauros/contour), the messages FiiO's web app sends, and a [recording from a real BTR17](https://github.com/Rama-X2/fiio-control-desktop/issues/3) by leorojasma. BTR25: the [notes from a real one](https://github.com/jeyraof/dacctl/blob/main/docs/protocols/fiio/btr25.md) in dacctl by LEE Jaeyoung.
+Worked out from [devicePEQ](https://github.com/jeromeof/devicePEQ) (Copyright 2024 Jerome O'Flaherty), [Contour](https://github.com/Chronosauros/contour), the messages FiiO's web app sends, and a [recording from a real BTR17](https://github.com/Rama-X2/fiio-control-desktop/issues/3) by leorojasma. BTR25: the [notes from a real one](https://github.com/jeyraof/dacctl/blob/main/docs/protocols/fiio/btr25.md) in dacctl by LEE Jaeyoung. DX9 Discrete: dacctl's [notes on Topping's web app](https://github.com/jeyraof/dacctl/blob/main/docs/protocols/topping/dx9-discrete.md), compared with [Topping-Helper](https://github.com/kkSetsuna/Topping-Helper).
 
 ## Photos
 
-The product photos in `pics/` belong to Meze Audio, Sennheiser, Moondrop, CrinEar and FiiO.
+The product photos in `pics/` belong to Meze Audio, Sennheiser, Moondrop, CrinEar, FiiO and Topping.
 
 ## AutoEq licence
 

@@ -234,7 +234,7 @@ const memo = new Map();
 function calc(v) { // the filters for a version, and how close they get
   const d = EQ.DEVICES[S.dev], h = vals(cur), t = aim(v), own = v.ed?.[S.dev], key = [S.dev, v.bass, v.treb, v.top, v.cap, JSON.stringify(own || 0), t.v.join(), h.join()].join('|'); if (memo.has(key)) return memo.get(key);
   const H = h.map(x => x / 10), T = t.v.map(x => x / 10), tw = new Float64Array(120); EQ.response({ type: 'LS', f: 105, g: v.bass, q: EQ.BUTTER }, tw); EQ.response({ type: 'HS', f: 5000, g: v.treb, q: EQ.BUTTER }, tw);
-  const err = T.map((x, i) => x + tw[i] - H[i]), fs = own ? own.map(f => ({ ...f })) : EQ.fitWithin(err, d, v.top, v.cap), c = EQ.curve(fs, d), top = Math.min(v.top, 10000), off = T.map((x, i) => x - H[i]); // bass and treble change what the EQ aims for, never the target itself
+  const err = T.map((x, i) => x + tw[i] - H[i]), fs = own ? own.map(f => ({ ...f })) : EQ.fitWithin(err, d, v.top, Math.min(v.cap, d.room || 99)), c = EQ.curve(fs, d), top = Math.min(v.top, 10000), off = T.map((x, i) => x - H[i]); // bass and treble change what the EQ aims for, never the target itself
   const r = { H, T, err, fs, c, top, now: EQ.miss(off, top), miss: EQ.miss(off.map((e, i) => e - c[i]), top), pre: EQ.preamp(fs, d) }; if (memo.size > 60) memo.clear(); memo.set(key, r); return r;
 }
 const db = x => sg(x).replace('.0', ''), minus = n => n ? '−' + n : '0';
@@ -307,21 +307,22 @@ function after(v, r) {
   const d = EQ.DEVICES[S.dev], own = v.bass || v.treb, p = S.flat ? (S.even ? r.pre : 0) : r.pre, big = (x, u = 'dB') => `${x}<small>${u}</small>`, fill = (id, x) => { const a = 50 + x / 12 * 100; $(id).style.setProperty('--a', Math.min(50, a) + '%'); $(id).style.setProperty('--b', Math.max(50, a) + '%'); };
   $('refit').hidden = !edited; $('kt').textContent = tgt.n; $('keN').textContent = named(v); $('ke').style.visibility = S.flat ? 'hidden' : ''; $('bassO').textContent = v.bass ? db(v.bass) + ' dB' : '0'; $('trebO').textContent = v.treb ? db(v.treb) + ' dB' : '0'; fill('bass', v.bass); fill('treb', v.treb);
   $('n0').innerHTML = big(r.now.toFixed(1)); $('n1').innerHTML = big((S.flat ? r.now : r.miss).toFixed(1)); $('n1L').textContent = S.flat ? 'flat' : 'with EQ'; $('n1L').title = !S.flat && own ? 'Your bass and treble count as a miss' : ''; $('n2').innerHTML = big(db(p));
-  const full = v.cap < 99 ? EQ.preamp(EQ.fit(r.err, d, v.top), d) : 0, left = r.err.map((e, i) => e - r.c[i]); let far = 0; if (full < -v.cap) left.forEach((x, i) => { if (G[i] <= r.top && x > (far ? left[far] : 0)) far = i; });
+  const cap = Math.min(v.cap, d.room || 99), full = cap < 99 ? EQ.preamp(EQ.fit(r.err, d, v.top), d) : 0, left = r.err.map((e, i) => e - r.c[i]); let far = 0; if (full < -cap) left.forEach((x, i) => { if (G[i] <= r.top && x > (far ? left[far] : 0)) far = i; });
   const note = (id, t) => { $(id).textContent = t; $(id).hidden = !t; };
-  note('capN', S.flat ? '' : r.pre < -v.cap ? `Your edits need ${db(r.pre)} dB, past your limit of ${minus(v.cap)} dB.` : full < -v.cap && !edited ? `The limit saves ${r.pre - full} dB of volume. The biggest boosts stop up to ${left[far].toFixed(1)} dB short, near ${G[far] < 1000 ? Math.round(G[far] / 5) * 5 + ' Hz' : (G[far] / 1000).toFixed(1) + ' kHz'}.` : '');
+  note('capN', S.flat ? '' : r.pre < -cap ? `Your edits need ${db(r.pre)} dB, past ${cap < v.cap ? `what the ${d.name} has, ${minus(cap)} dB` : `your limit of ${minus(cap)} dB`}.` : full < -cap && !edited ? `${cap < v.cap ? `The ${d.name}’s preamp stops at ${minus(cap)} dB.` : `The limit saves ${r.pre - full} dB of volume.`} The biggest boosts stop up to ${left[far].toFixed(1)} dB short, near ${G[far] < 1000 ? Math.round(G[far] / 5) * 5 + ' Hz' : (G[far] / 1000).toFixed(1) + ' kHz'}.` : '');
   const a = cur.lib?.s, b = tgt.s, odd = [a, b].find(s => OTHER_RIG.includes(s)); // the same source on both sides needs no note
   note('warn', a && a !== b && odd ? 'Measured on a different type of rig from the target, so it’s less certain above 5 kHz.' : '');
   how(); list(); pushUI(); draw(S.flat ? H : H.map((x, i) => x + r.c[i])); keep();
 }
 const USB = typeof DONGLE !== 'undefined', live = USB && DONGLE.ready(); // the copy that runs outside Claude can write to the dongle
 function how() {
-  const d = EQ.DEVICES[S.dev], link = (u, t) => `<a href="${u}">${t}</a>`, fiio = d.maker !== 'CrinEar', byHand = `Open ${link('https://fiiocontrol.fiio.com/', 'FiiO Control')} in Chrome or Edge with the ${d.name} plugged in, and connect.`;
+  const d = EQ.DEVICES[S.dev], link = (u, t) => `<a href="${u}">${t}</a>`, fiio = d.maker === 'FiiO', top = d.maker === 'Topping', byHand = `Open ${link('https://fiiocontrol.fiio.com/', 'FiiO Control')} in Chrome or Edge with the ${d.name} plugged in, and connect.`;
   $('howT').textContent = live ? 'How pushing works' : `Load it onto the ${d.name}`;
-  $('how').innerHTML = (live ? [`Plug in your device${fiio ? ' in its USB mode' : ''}, pause your music, and close any other EQ tool or app that uses it.`, 'Press Connect device and allow it. The browser insists on asking you once. After that the page spots it by itself, though some have to be allowed again each time they’re plugged in.', 'Click a version, or Flat, and it’s written to the device. After changing a setting, press Push changes.',
+  $('how').innerHTML = (live ? [`Plug in your device${fiio ? ' in its USB mode' : top ? ' and wake it' : ''}, pause your music, and close any other EQ tool or app that uses it.`, 'Press Connect device and allow it. The browser insists on asking you once. After that the page spots it by itself, though some have to be allowed again each time they’re plugged in.', 'Click a version, or Flat, and it’s written to the device. After changing a setting, press Push changes.',
       'What’s on the device is copied first, and the EQ is read back afterwards. Undo push is in the device menu, under your headphones.', 'The first time, unplug the device, plug it back in and choose Check what’s on it in its menu. That shows it was saved for good.']
     : [...(USB ? ['This browser can’t write to a device. Open this page in Chrome or Edge on a computer to push straight from here, or do it this way:'] : []),
       ...(fiio ? [byHand, `${S.dev === 'btr25' ? 'Switch its EQ on and choose' : 'Choose'} a USER slot, then type in the table and the preamp shown here.`, 'Save it there.', ...(S.dev === 'btr17' ? ['Don’t push to the BTR17 from Crinacle’s tool for now. It saves with a command that FiiO’s own app uses for a factory reset.'] : [])]
+      : top ? [`Open ${link('https://home.toppingaudio.com/', 'Topping Home')} in Chrome or Edge with the ${d.name} plugged in and awake, and connect.`, 'Open its PEQ, pick a slot, then type in the table and the preamp shown here, the same for left and right.', 'Save it to the device.']
       : [`Plug the ${d.name} into a computer and open ${link('https://eq.hangout.audio/', 'Crinacle’s EQ tool')} in Chrome or Edge.`, 'Download the EQ file here. In the tool’s equalizer panel, press Import and choose it.',
         `In the Device PEQ section, connect and pick the ${d.name}.`, 'Press Push To Device. The tool works out the preamp itself, and it keeps the EQ after you unplug it.'])]).map(x => `<li>${x}</li>`).join('');
 }
@@ -329,7 +330,7 @@ function how() {
 /* ---- the dongle ---- */
 let busy = false, again = false, here = [], saved = {}; const hold = {}; // saved: per dongle and slot, the EQ before the last push (prev) and before the first (orig). hold: what we know is on it now
 try { saved = JSON.parse(localStorage.getItem('dongle-eq-backups')) || {}; } catch {}
-const slotOf = () => DONGLE.DEV[S.dev].slots ? S.slot?.[S.dev] || 160 : 0, bk = () => S.dev + ':' + slotOf(), say = (m, c = '') => { $('pst').textContent = m; $('pst').className = c || 'note'; };
+const slotOf = () => DONGLE.DEV[S.dev].slots ? S.slot?.[S.dev] ?? DONGLE.DEV[S.dev].slots[0].id : 0, bk = () => S.dev + ':' + slotOf(), say = (m, c = '') => { $('pst').textContent = m; $('pst').className = c || 'note'; };
 function pushUI(clear) {
   const d = EQ.DEVICES[S.dev], on = here.includes(S.dev), v = vals(cur); $('dgS').textContent = !live ? `${d.bands} bands` : on ? 'Plugged in' : 'Not connected'; $('dgS').className = live ? 'plug' + (on ? ' yes' : '') : '';
   for (const x of $('devs').children) { const y = here.includes(x.dataset.d), s = x.querySelector('.plug'); x.disabled = busy; s.hidden = !y; s.textContent = 'Plugged in'; s.classList.toggle('yes', y); }
@@ -375,7 +376,7 @@ $('undoP').onclick = () => run(() => put1(saved[bk()].prev, `The EQ from before 
 $('orig').onclick = () => run(() => put1(saved[bk()].orig, `The original EQ is back on the ${where()}.`));
 $('chk').onclick = () => run(async () => {
   say('Reading the device…'); const im = await DONGLE.check(S.dev, slotOf()), id = which(im), x = DONGLE.describe(im), on = x.fs.filter(f => f.g), v = vers => vers.find(v => v.id === id); off = im.off ? ' Its EQ is switched off, so you won’t hear this until you click a version.' : ''; if (im.off) delete hold[bk()]; else hold[bk()] = { im, vid: id }; know(im);
-  const dots = (vals(cur) ? ' It’s the dotted line on the graph.' + (seen.odd ? ' It also has a type of filter I can’t draw.' : '') : '') + off;
+  const dots = (vals(cur) ? ' It’s the dotted line on the graph.' + (seen.odd ? ' It also has a type of filter I can’t draw.' : '') + (x.split ? ' Its left and right sides differ, and this is the left.' : '') : '') + off;
   if (id && id !== 'flat') return say(`“${named(v(vers()))}” is on the ${where()}.${dots}`, off ? '' : 'good');
   say(!on.length && x.pre ? `The ${where()} is flat, with a ${db(x.pre)} dB preamp.${dots}` : on.length || x.pre ? `The ${where()} holds an EQ that isn’t one of these versions.${dots}` : `The ${where()} has no EQ on it. It’s flat.${dots}`);
   if (on.length) { $('on').textContent = `Preamp ${x.pre} dB\n` + on.map(f => `${{ PK: 'Peak', LS: 'Low shelf', HS: 'High shelf' }[f.type] || 'Other'}  ${f.f} Hz  ${sg(f.g)} dB  Q ${f.q.toFixed(2)}`).join('\n'); $('on').hidden = false; }

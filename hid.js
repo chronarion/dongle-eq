@@ -2,20 +2,22 @@
 //
 // The message formats were worked out from devicePEQ (Copyright 2024 Jerome O'Flaherty, free to use, copy,
 // modify and distribute, github.com/jeromeof/devicePEQ), the measurements published by Contour
-// (github.com/Chronosauros/contour), what FiiO's own web app sends, and for the BTR25 the notes from a real
-// one in dacctl (github.com/jeyraof/dacctl).
+// (github.com/Chronosauros/contour), what FiiO's own web app sends, for the BTR25 the notes from a real
+// one in dacctl (github.com/jeyraof/dacctl), and for the DX9 Discrete dacctl's notes on Topping's own web app.
 //
 // An "image" is a whole EQ as the dongle holds it: { dev, slot, pre, bands: [[bytes]] }. Backing up, pushing,
 // checking and undoing all work on images, so an undo puts back the same bytes that were read.
 const DONGLE = (() => {
   const EQS = typeof EQ !== 'undefined' ? EQ : require('./eq.js');
-  const range = (a, n) => Array.from({ length: n }, (_, i) => ({ id: a + i, name: 'USER' + (i + 1) }));
+  const range = (a, n, p = 'USER') => Array.from({ length: n }, (_, i) => ({ id: a + i, name: p + (i + 1) }));
   const DEV = {
     micro: { kind: 'wp', report: 75, pad: 63, is: d => d.vendorId === 0x3302 && d.productId === 0xC20F, filter: { vendorId: 0x3302, productId: 0xC20F }, rate: 93750, plays: 'bytes', pre: [-30, 0] },
     max: { kind: 'wp', report: 75, pad: 63, is: d => d.vendorId === 0x3302 && d.productId === 0x43CC, filter: { vendorId: 0x3302, productId: 0x43CC }, rate: 96000, plays: 'registers', pre: [-30, 0] },
     btr17: { kind: 'fiio', report: 7, pad: 0, is: d => d.vendorId === 0x2972 && /btr17/i.test(d.productName), filter: { vendorId: 0x2972 }, slots: range(160, 10), pre: [-24, 0], settle: 2000, move: 1000, gap: 100, crc: true, hint: ' On the BTR17 itself, check that its PEQ isn’t set to OFF, then unplug it, plug it back in and try again.' },
     // sw: it has an EQ switch, which starts off. echo: it confirms each write, and drops one now and then. keeps: a write lasts without a save command.
     btr25: { kind: 'fiio', report: 7, pad: 63, is: d => d.vendorId === 0x2972 && (d.productId === 0x95 || /btr25/i.test(d.productName)), filter: { vendorId: 0x2972 }, slots: range(160, 10), pre: [-24, 0], move: 1000, gap: 100, crc: true, sw: true, echo: true, keeps: true, tries: 5, hint: ' Unplug the BTR25, plug it back in and try again.' },
+    // Several Topping models share this USB id and use the same numbers for other things, so go by name. This one says DX9D or DX9 Discrete.
+    dx9: { kind: 'topping', report: 0, pad: 16, is: d => d.vendorId === 0x152A && /DX9D/.test(d.productName.normalize('NFKC').toUpperCase().replace(/[\s_-]/g, '')), filter: { vendorId: 0x152A, productId: 0x8750 }, slots: range(0, 10, 'EQ'), pre: [-12, 0] },
   };
   const api = { DEV, pace: 1, trace: [] }, nap = ms => new Promise(r => setTimeout(r, ms * api.pace));
   const name = k => EQS.DEVICES[k].name, lo = x => x & 255, hi = x => (x >> 8) & 255, s16 = x => x > 32767 ? x - 65536 : x;
@@ -108,6 +110,7 @@ const DONGLE = (() => {
     const f = frame(D, SET, cmd, data); if (D.echo) await ask(d, D, f, b => b[0] === SET && b[1] === 0x0A && b[4] === cmd && b[6] === data[0]); else await send(d, D, f); await nap(ms);
   };
   const fiio = {
+    level: p => p * 10, db: p => p / 10,
     band: (k, f) => { const g = Math.round(f.g * 10), q = Math.round(f.q * 100); return [hi(g), lo(g), hi(f.f), lo(f.f), hi(q), lo(q), { PK: 0, LS: 1, HS: 2 }[f.type]]; },
     filter: b => ({ type: ['PK', 'LS', 'HS'][b[6]] || '?', g: s16(b[0] << 8 | b[1]) / 10, f: b[2] << 8 | b[3], q: (b[4] << 8 | b[5]) / 100 }),
     // FiiO units are known to store a Q a hundredth or two away from the one they were given.
@@ -133,19 +136,81 @@ const DONGLE = (() => {
     },
   };
 
+  /* ---- Topping: the DX9 Discrete ----
+     From dacctl's study of Topping's own web app. Nobody has tried it on a real one yet, so it does only what that app
+     does, writes nothing until the device has described itself the expected way, and sends only the numbers in N and the
+     0x9xxx ones that hold an EQ. Never 0x710B (factory reset), 0x712E (firmware) or 0x110A (delete). 0x1111, which the
+     app sends when it disconnects, is left out: nobody knows what it does, and closing the app's tab doesn't send it. */
+  const N = { hello: 0x1101, list: 0x1120, up: 0x1106, pick: 0x110E, state: 0x710C, on: 0x7132, alive: 0x7134 }, AWAKE = 0, FW = 46, ON = 54, SLOT = 55;
+  const LEVEL = [0x2000000, 0x1C851EB, 0x196B228, 0x16A77C4, 0x1430CCB, 0x11FEB28, 0x1009B95, 0x0E4B3A2, 0x0CBD4AE, 0x0B5AA0C, 0x0A1E881, 0x091F8C2, 0x0821900]; // the app's own numbers for a preamp of 0 to −12 dB
+  const links = new WeakMap(), blank = [0, 1, 0, 632, 7070], fits = w => w[AWAKE] < 2 && w[10] < 2 && w[11] < 8 && w[12] < 11 && w[9] < 199 && w[32] < 2 && w[ON] < 2 && w[SLOT] < 10;
+  const tx = (d, cmd, v, type = 0x20) => d.sendReport(0, Uint8Array.from([0x22, 0x33, type, 1, 1, hi(cmd), lo(cmd), v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255, 0, 0, 0x66, 0x77, 0]));
+  function hear(s, b) { // its answers come as long runs of numbered messages, and anything may arrive in between
+    const o = b[0] === 0x22 && b[1] === 0x33 ? 0 : b[1] === 0x22 && b[2] === 0x33 ? 1 : -1; if (o < 0 || b[o + 13] !== 0x66 || b[o + 14] !== 0x77) return;
+    const n = b[o + 3], i = b[o + 4], cmd = b[o + 5] << 8 | b[o + 6], v = (b[o + 7] << 24 | b[o + 8] << 16 | b[o + 9] << 8 | b[o + 10]) >>> 0;
+    if (cmd === N.state && n === 56) { // 56 settings, counted from 0 or from 1
+      s.heard = Date.now(); if (i === s.from + s.set.length) s.set.push(v); else { s.from = i === 1 ? 1 : 0; s.set = i < 2 ? [v] : []; }
+      if (s.set.length === 56) { note('< settings ' + s.set.map(x => x.toString(16)).join(' ')); if (fits(s.set)) s.state = s.set; else s.strange = true; s.set = []; s.from = 0; }
+    } else if (cmd === N.up) { // how many EQs, one more number, then 78 for each EQ
+      s.heard = Date.now(); if (n === 2 && i === 0) s.up = v < 11 ? { n: v, head: false, w: [] } : null; else if (n === 2 && i === 1 && s.up && !s.up.head) s.up.head = true;
+      else if (s.up?.head && n === 78 && i === s.up.w.length % 78) s.up.w.push(v); else s.up = null; // one missing: ask for all of it again
+      if (s.up?.head && s.up.w.length === 78 * s.up.n) { s.list = Array.from({ length: s.up.n }, (_, i) => eqAt(s.up.w, i)); s.up = null; note(`< ${s.list.length} EQs`); }
+    } else note('< ' + hexes(b));
+  }
+  function eqAt(w, i) { const a = w.slice(78 * i, 78 * i + 78), band = p => [+((a[p] & 255) === 1), a[p] >> 8 & 255, a[p] << 8 >> 24, a[p + 1], a[p + 2]]; return { on: [a[4], a[6]].map(x => +((x & 255) === 1)), pre: [a[5], a[7]], b: [8, 41].map(o => Array.from({ length: 11 }, (_, t) => band(o + 3 * t))) }; }
+  async function until(d, s, done, ms) { // waits as long as it keeps talking
+    const t0 = s.heard = Date.now(); while (!done()) { const t = Date.now(); if (t - s.heard > ms * api.pace || t - t0 > 40000 * api.pace) return false; if (t - s.beat > 5000 * api.pace) { s.beat = t; await tx(d, N.alive, 1); } await nap(20); } return true;
+  }
+  async function want(d, s, what, done) { for (let t = 0; t < 3; t++) { if (t || what !== 'list' || !(s.list || s.up)) await (what === 'list' ? tx(d, N.list, 1) : tx(d, N.state, 0, 0x10)); if (await until(d, s, done, 4000)) return true; note(`no ${what}`); } return false; }
+  const both = im => { const c = b => [b[0], Math.min(5, Math.max(1, b[1])), Math.min(120, Math.max(-120, b[2])), Math.min(20000, Math.max(20, b[3])), Math.min(150000, Math.max(1000, b[4]))], r = im.raw || { on: [1, 1], pre: [im.pre, im.pre], b: [0, 1].map(() => [...im.bands, ...Array(11).fill(blank)].slice(0, 11)) }; return { ...r, b: r.b.map(l => l.map(c)) }; }; // left and right, 11 bands each. The app shows ten, so the last stays off
+  const topping = {
+    level: p => LEVEL[-p], db: v => { const i = LEVEL.indexOf(v); return i > 0 ? -i : v ? Math.round(200 * Math.log10(v / LEVEL[0])) / 10 || 0 : 0; },
+    band: (k, f) => [f.g ? 1 : 0, { PK: 1, LS: 4, HS: 5 }[f.type], Math.round(f.g * 10), Math.round(f.f), Math.round(f.q * 1e4)],
+    filter: b => { const cut = b[1] === 2 || b[1] === 3; return { type: !b[0] ? 'PK' : { 1: 'PK', 4: 'LS', 5: 'HS' }[b[1]] || '?', g: b[0] ? b[2] / 10 || (cut ? .1 : 0) : 0, f: b[3], q: b[4] / 1e4 }; },
+    equal(a, b) {
+      const x = both(a), y = both(b); return [0, 1].every(c => x.on[c] === y.on[c] && Math.abs(topping.db(x.pre[c]) - topping.db(y.pre[c])) < .15 && x.b[c].every((p, i) => { const q = y.b[c][i]; return p[0] === q[0] && (!p[0] || ([1, 2, 3].every(j => p[j] === q[j]) && Math.abs(p[4] - q[4]) <= 50)); }));
+    },
+    async start(d, k, slot, wake) {
+      const s = { from: 0, set: [], state: null, up: null, list: null, heard: 0, beat: Date.now(), on: e => hear(s, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)) }; links.set(d, s); d.addEventListener('inputreport', s.on);
+      await tx(d, N.hello, 2); await nap(100); await tx(d, N.list, 1); await nap(100);
+      if (!await want(d, s, 'settings', () => s.state)) throw fault(s.strange ? `This ${name(k)} describes itself in a way I don’t know, so I left it alone. Nothing was changed.` : `The ${name(k)} didn’t answer. Wake it if it’s in standby. It also needs firmware V0.46 or newer. Nothing was changed.`);
+      if (!s.state[AWAKE]) throw fault(`The ${name(k)} is in standby. Wake it and try again. Nothing was changed.`);
+      if (!await want(d, s, 'list', () => s.list)) throw fault(`The ${name(k)} didn’t send its EQs. Nothing was changed.`);
+      const n = s.list.length; if (!s.list[slot]) throw fault(`The ${name(k)} has ${n ? `only ${n} EQ${n > 1 ? 's' : ''}, so there’s no EQ${slot + 1} yet. Pick another slot` : 'no EQs yet. Go'}${n ? ', or add one' : ' add one'} at home.toppingaudio.com. Nothing was changed.`);
+      if (wake && s.state[SLOT] !== slot) { await tx(d, N.pick, slot); await nap(240); if (!await want(d, s, 'settings', () => s.state[SLOT] === slot)) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); } // what follows is written to the slot it's on
+      return { off: !s.state[ON] };
+    },
+    async read(d, k, slot) { // it sends every EQ in turn, so stop listening once ours has come
+      const s = links.get(d), here = () => s.list ? s.list[slot] : s.up?.w.length >= 78 * (slot + 1) ? eqAt(s.up.w, slot) : null;
+      if (!await want(d, s, 'list', here)) throw fault(`The ${name(k)} didn’t send its EQs back.`);
+      const raw = here(), l = raw.b[0]; return { dev: k, slot, pre: raw.on[0] ? raw.pre[0] : LEVEL[0], bands: l.slice(0, l[10][0] ? 11 : 10).map(b => raw.on[0] ? b : [0, ...b.slice(1)]), raw };
+    },
+    async write(d, k, im, now) { // the app's order and pauses, but turned down first and up last, so the change never gets louder than either EQ
+      const s = links.get(d), x = both(im), v = p => p || LEVEL[0], low = x.pre.map((p, c) => Math.min(v(p), v(both(now).pre[c]))), pre = p => [[0x9C01, p[0]], [0x9C02, x.on[0]], [0x9C03, p[1]], [0x9C04, x.on[1]]];
+      await until(d, s, () => !s.up, 1500); const all = pre(low); for (let t = 0; t < 11; t++) for (const c of [0, 1]) { const [on, type, g, f, q] = x.b[c][t]; [type, f, g, q, on].forEach((n, j) => all.push([0x9000 | (t + 1) << 8 | 5 * c + j + 1, n])); }
+      note(`> EQ to slot ${im.slot + 1}: ${JSON.stringify(x)}`); for (const [i, [cmd, n]] of all.entries()) { await tx(d, cmd, n); if (i > 3 && (i - 3) % 20 === 0) await nap(10); } await nap(85);
+      if (x.pre.some((p, c) => v(p) !== low[c])) { for (const [cmd, n] of pre(x.pre)) await tx(d, cmd, n); await nap(85); } s.list = s.up = null;
+    },
+    async finish(d, k) { // switches its EQ on, once ours is in place
+      const s = links.get(d); if (s.state[ON]) return false; await tx(d, N.on, 1); await nap(250); if (await want(d, s, 'settings', () => s.state[ON])) return true;
+      throw fault(`The EQ is saved on the ${name(k)}, but its PEQ is switched off and didn’t switch on. Switch PEQ on from its own menu.`);
+    },
+    end(d) { const s = links.get(d); if (s) d.removeEventListener('inputreport', s.on); links.delete(d); },
+  };
+
   /* ---- what the page uses ---- */
-  const KIND = { wp, fiio }, of = k => KIND[DEV[k].kind];
+  const KIND = { wp, fiio, topping }, of = k => KIND[DEV[k].kind];
   function image(k, fs, pre, slot) {
     const D = DEV[k], d = EQS.DEVICES[k]; if (fs.length > d.bands) throw fault(`The ${d.name} has only ${d.bands} bands.`);
     for (const f of fs) if (!TYPE[f.type] || (f.type === 'HS' && !d.hs) || !(f.f >= 20 && f.f <= 20000) || !(f.g >= d.min && f.g <= d.max) || !(f.q >= d.qmin && f.q <= d.qmax)) throw fault(`The ${f.f} Hz band is outside what the ${d.name} accepts.`);
     if (!Number.isInteger(pre) || pre < D.pre[0] || pre > D.pre[1]) throw fault(`This EQ needs a preamp of ${pre} dB and the ${d.name} stops at ${D.pre[0]}. Turn down Bass, or lower the biggest boost.`);
     const all = [...fs.map(f => f.off ? { ...f, g: 0 } : f)]; while (all.length < d.bands) all.push({ type: 'PK', f: 1000, g: 0, q: 1 });
-    return { dev: k, slot: slot ?? 0, pre: D.kind === 'fiio' ? pre * 10 : pre, bands: all.map(f => of(k).band(k, f)) };
+    return { dev: k, slot: slot ?? 0, pre: of(k).level?.(pre) ?? pre, bands: all.map(f => of(k).band(k, f)) };
   }
-  const same = (a, b) => a.dev === b.dev && a.pre === b.pre && a.bands.length === b.bands.length && a.bands.every((x, i) => of(a.dev).same(x, b.bands[i]));
+  const same = (a, b) => a.dev === b.dev && of(a.dev).equal ? of(a.dev).equal(a, b) : a.dev === b.dev && a.pre === b.pre && a.bands.length === b.bands.length && a.bands.every((x, i) => of(a.dev).same(x, b.bands[i]));
   const describe = im => { // the level holder below isn't an EQ, so it's left out
     const fs = im.bands.map(of(im.dev).filter), on = fs.filter(f => f.g); if (on.length === 1 && on[0].type === 'PK' && on[0].f === HOLD.f && on[0].q === HOLD.q && on[0].g > 0 && on[0].g <= HOLD.g) on[0].g = 0;
-    return { pre: DEV[im.dev].kind === 'fiio' ? im.pre / 10 : im.pre, fs };
+    return { pre: of(im.dev).db?.(im.pre) ?? im.pre, fs, ...(im.raw && !topping.equal(im, { ...im, raw: { on: [im.raw.on[0], im.raw.on[0]], pre: [im.raw.pre[0], im.raw.pre[0]], b: [im.raw.b[0], im.raw.b[0]] } }) ? { split: true } : {}) }; // split: left and right differ
   };
   // The Protocol Max plays everything 5 dB quieter, on top of its preamp, while any band boosts (Contour's measurements).
   // Nobody has measured this on the Micro, where the extra band does no harm.
@@ -162,19 +227,19 @@ const DONGLE = (() => {
   async function put(im, { backup, step = () => {} } = {}) {
     const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now, woke = false;
     try {
-      step('Copying what’s on it now…'); if (D.kind === 'fiio') ({ woke } = await fiio.start(d, k, im.slot, true));
+      step('Copying what’s on it now…'); if (of(k).start) ({ woke = false } = await of(k).start(d, k, im.slot, true));
       now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}) }; await backup?.(now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
-        step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) return { before: now, tries: t, woke };
+        step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) { wrote = false; if (await of(k).finish?.(d, k)) woke = true; return { before: now, tries: t, woke }; } note('read back ' + JSON.stringify(now));
       }
       throw fault(`The ${name(k)} doesn’t read back the EQ it was given, after three tries.`);
-    } catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`, { wrote }); } finally { try { await d.close(); } catch {} }
+    } catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`, { wrote }); } finally { of(k).end?.(d); try { await d.close(); } catch {} }
   }
-  async function check(k, slot) { // only reads, and leaves a FiiO on the preset it was playing
+  async function check(k, slot) { // only reads, and leaves the device on the preset it was playing
     const d = await connect(k), F = DEV[k].kind === 'fiio';
-    try { const { was, off } = F ? await fiio.start(d, k, slot) : {}, im = await read(d, k, slot); if (F && was !== slot) await set(d, DEV[k], C.slot, [was], 300); return off ? { ...im, off } : im; }
-    catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`); } finally { try { await d.close(); } catch {} }
+    try { const { was, off } = await of(k).start?.(d, k, slot) || {}, im = await read(d, k, slot); if (F && was !== slot) await set(d, DEV[k], C.slot, [was], 300); return off ? { ...im, off } : im; }
+    catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`); } finally { of(k).end?.(d); try { await d.close(); } catch {} }
   }
   return Object.assign(api, { ready: () => typeof navigator !== 'undefined' && !!navigator.hid, here, allow, watch, image, same, describe, quiet, put, check, coefficients, crc8 });
 })();

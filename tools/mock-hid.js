@@ -45,7 +45,32 @@ function mockHID(opt = {}) {
       throw Error('forbidden command ' + b);
     }
   }
-  const devs = { micro: new WP(0xC20F, 'Protocol Micro', 8), max: new WP(0x43CC, 'Protocol Max', 10), btr17: new FiiO(0x2972, 0x0088, 'FIIO BTR17', 10, 240, true), btr25: new FiiO(0x2972, 0x0095, 'FIIO BTR25', 10, 169, true, true), other: new FiiO(0x2972, 0x0001, 'FIIO KA17', 3, 240) };
+  // A DX9 Discrete as dacctl's notes describe it. Anything outside the few commands it should get is an error.
+  class DX9 extends Dev {
+    constructor(name) {
+      super(0x152A, 0x8750, name, 0); this.collections = [{ usagePage: 12, inputReports: [{ reportId: 0 }], outputReports: [] }, { usagePage: 1, usage: 0, inputReports: [{ reportId: 0 }], outputReports: [{ reportId: 0 }] }]; const o = opt.dx9 || {}; this.o = o; this.cur = o.cur ?? 0; this.on1 = o.on !== false; this.awake = !o.standby; this.t = 0; this.q = []; this.lost = o.lose || 0; this.torn = o.torn || 0; this.picks = [];
+      const b = () => Array.from({ length: 11 }, () => [0, 1, 0, 632, 7070]); this.flash = Array.from({ length: o.count ?? 10 }, (_, i) => ({ name: 'EQ' + (i + 1), n: 11, on: [1, 1], pre: [0x2000000, 0x2000000], b: [b(), b()] })); if (this.flash[1]) { const F = this.flash[1]; F.pre = [0x16A77E5, 0x16A77E5]; for (const c of [0, 1]) { F.b[c][0] = [1, 4, 25, 105, 7100]; F.b[c][3] = [1, 2, 0, 18000, 7070]; F.b[c][10] = [1, 1, -20, 3000, 14100]; } F.b[1][0] = [1, 4, 30, 105, 7100]; }
+    }
+    replug() { this.dead = this.opened = false; }
+    say(n, i, cmd, v) { const f = [0x22, 0x33, 0x20, n, i, cmd >> 8, cmd & 255, v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255, 0xAB, 0xCD, 0x66, 0x77, 0], a = Uint8Array.from(this.o.shift ? [0, ...f.slice(0, 15)] : f); this.q.push(a); if (this.q.length === 1) { this.t = Date.now(); this.pump(); } }
+    pump() { setTimeout(() => { for (let n = this.o.slow ? Math.floor((Date.now() - this.t) / this.o.slow) : 100; n > 0 && this.q.length; n--) { this.t += this.o.slow || 0; const e = new Event('inputreport'); e.reportId = 0; e.data = new DataView(this.q.shift().buffer); if (this.opened) this.dispatchEvent(e); } if (this.q.length) this.pump(); }, 1); } // in order, and slowly if asked
+    settings() { const w = Array(56).fill(0); w[0] = +this.awake; w[9] = this.o.odd ? 900 : 61; w[46] = 0x46; w[54] = +this.on1; w[55] = this.cur; w.forEach((x, i) => this.say(56, i + (this.o.one ? 1 : 0), 0x710C, x)); }
+    configs() {
+      this.say(2, 0, 0x1106, this.flash.length); this.say(2, 1, 0x1106, this.cur); const torn = this.torn && this.torn--;
+      this.flash.forEach((F, j) => { const nm = [...F.name].map(c => c.charCodeAt(0)); while (nm.length < 15) nm.push(0); nm.push(F.n); const w = [0, 4, 8, 12].map(i => (nm[i] | nm[i + 1] << 8 | nm[i + 2] << 16 | nm[i + 3] << 24) >>> 0); w.push(F.on[0], F.pre[0], F.on[1], F.pre[1]); for (const c of [0, 1]) for (const [on, t, g, f, q] of F.b[c]) w.push((on | t << 8 | (g & 255) << 16) >>> 0, f, q); w.push(0, 0, 0, 0); w.forEach((x, i) => { if (!(torn && j === 0 && i === 40)) this.say(78, i, 0x1106, x); }); });
+    }
+    on(b) {
+      if (b.length !== 16 || b[0] !== 0x22 || b[1] !== 0x33 || b[3] !== 1 || b[4] !== 1 || b[11] || b[12] || b[13] !== 0x66 || b[14] !== 0x77 || b[15]) throw Error('bad frame ' + b); const cmd = b[5] << 8 | b[6], v = (b[7] << 24 | b[8] << 16 | b[9] << 8 | b[10]) >>> 0, F = this.flash[this.cur]; if (opt.mute) return;
+      if (b[2] === 0x10) { if (cmd !== 0x710C || v) throw Error('forbidden read ' + cmd.toString(16)); return this.settings(); } if (b[2] !== 0x20) throw Error('bad type');
+      if (cmd === 0x1101 && v === 2) { this.hello = true; if (this.o.dump) { this.settings(); this.configs(); } return this.say(1, 1, 0x7102, 61); } if (!this.hello) throw Error('no session'); if (cmd === 0x1120 && v === 1) return this.awake && this.configs(); if (cmd === 0x7134 && v === 1) return;
+      if (!this.awake) throw Error('written to in standby'); if (cmd === 0x110E) { if (!this.flash[v]) throw Error('no such EQ'); this.picks.push(v); if (!opt.stuck) this.cur = v; return; } if (cmd === 0x7132 && v === 1) { if (!this.o.deaf) this.on1 = true; return; }
+      const ch = (cmd & 255) > 5 ? 1 : 0, band = (cmd >> 8 & 15) - 1, p = (cmd & 255) - 1; if (this.lost && cmd >> 12 === 9 && cmd === 0x9103) { this.lost--; return; }
+      if (cmd >= 0x9C01 && cmd <= 0x9C04) { const c = p >> 1; if (p & 1) { if (v > 1) throw Error('bad switch'); F.on[c] = v; } else { if (v > 0x2000000 || v < 0x809BB6) throw Error('preamp out of range ' + v); F.pre[c] = v; } this.loud = Math.max(this.loud || 0, F.pre[c]); return; }
+      if (cmd >= 0x9101 && cmd <= 0x9B0A && p < 10) { const k = p % 5, s = v | 0; if (k === 0 ? v < 1 || v > 5 : k === 1 ? v < 20 || v > 20000 : k === 2 ? s < -120 || s > 120 : k === 3 ? v < 1000 || v > 150000 : v > 1) throw Error('out of range ' + cmd.toString(16) + ' ' + v); F.b[ch][band][[1, 3, 2, 4, 0][k]] = k === 2 ? s : v; return; }
+      throw Error('forbidden command ' + cmd.toString(16));
+    }
+  }
+  const devs = { micro: new WP(0xC20F, 'Protocol Micro', 8), max: new WP(0x43CC, 'Protocol Max', 10), btr17: new FiiO(0x2972, 0x0088, 'FIIO BTR17', 10, 240, true), btr25: new FiiO(0x2972, 0x0095, 'FIIO BTR25', 10, 169, true, true), other: new FiiO(0x2972, 0x0001, 'FIIO KA17', 3, 240), dx9: new DX9('Topping DX9 Discrete'), dx5: new DX9('DX5 II') };
   const allowed = new Set(), ev = new EventTarget(), hid = { addEventListener: (t, f) => ev.addEventListener(t, f), getDevices: async () => [...allowed].filter(k => !devs[k].out && !devs[k].dead).map(k => devs[k]), requestDevice: async ({ filters }) => { const f = filters.find(f => !opt.plugged || (devs[opt.plugged].vendorId === f.vendorId && (!f.productId || f.productId === devs[opt.plugged].productId))); if (opt.cancel) return []; const k = opt.wrong || opt.plugged || Object.keys(devs).find(k => devs[k].vendorId === f.vendorId && (!f.productId || devs[k].productId === f.productId)); allowed.add(k); const twin = { vendorId: devs[k].vendorId, productId: devs[k].productId, productName: devs[k].productName, collections: [{ usagePage: 12, outputReports: [], children: [] }] }; return [twin, devs[k]]; } };
   const plug = k => { devs[k].out = false; ev.dispatchEvent(new Event('connect')); }, unplug = (k, forget) => { devs[k].replug(); devs[k].out = true; if (forget) allowed.delete(k); ev.dispatchEvent(new Event('disconnect')); };
   for (const k of opt.known || []) allowed.add(k);

@@ -8,6 +8,7 @@ const EQ = (() => {
     max: { name: 'Protocol Max', maker: 'CrinEar', bands: 10, min: -10, max: 10, qmin: .1, qmax: 10, hs: true, shelfQ: 1 },
     btr17: { name: 'BTR17', maker: 'FiiO', bands: 10, min: -24, max: 12, qmin: .25, qmax: 8, hs: true, shelfQ: .71 },
     btr25: { name: 'BTR25', maker: 'FiiO', bands: 10, min: -24, max: 12, qmin: .25, qmax: 8, hs: true, shelfQ: .71 },
+    dx9: { name: 'DX9 Discrete', maker: 'Topping', bands: 10, min: -12, max: 12, qmin: .1, qmax: 15, hs: true, shelfQ: .71, room: 12 }, // room: the most preamp it has
   };
   const COS = GRID.map(f => { const w = 2 * Math.PI * f / FS; return [Math.cos(w), Math.cos(2 * w)]; });
 

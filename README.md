@@ -24,8 +24,11 @@ Your collection is saved in that browser only. Use Export and Import in the "…
 | CrinEar Protocol Max | 10 |
 | FiiO BTR17 (USB mode) | 10 |
 | FiiO BTR25 (USB) | 10 |
+| Topping DX9 Discrete (USB) | 10 |
 
 The Protocol Max has been tried on a real unit. The others have only been tested against simulated dongles and published recordings. The BTR25's EQ comes switched off, so the first push switches it on.
+
+The DX9 Discrete needs firmware V0.46 or newer and has to be awake. Its EQ works up to 192 kHz PCM, and its preamp stops at −12 dB. Support comes from other people's study of Topping's own web app, and nobody has reported trying it on a real one.
 
 The dongle menu, under the headphone, also has:
 
