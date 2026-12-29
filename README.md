@@ -1,3 +1,5 @@
+<img src="logo.svg" width="72" alt="">
+
 # dongle-eq
 
 A web page that works out the EQ to match your headphones to a Harman target, or to another headphone, and pushes it to a USB dongle.
