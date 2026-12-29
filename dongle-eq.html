@@ -387,19 +387,19 @@ const DONGLE = (() => {
   // Nobody has measured this on the Micro, where the extra band does no harm.
   // Going flat would switch that off and get louder, so keeping the level means keeping one boost, up where nobody hears it.
   const HOLD = { type: 'PK', f: 20000, g: 4, q: 10 };
-  function quiet(im, now) {
-    const g = Math.min(HOLD.g, Math.max(...now.bands.map(b => of(im.dev).filter(b).g))), bands = [...im.bands];
-    if (DEV[im.dev].kind === 'wp' && g > 0) bands[bands.length - 1] = wp.band(im.dev, { ...HOLD, g }); return { bands, pre: now.pre };
+  function quiet(im, eq) { // a flat image that plays as loud as this EQ
+    const g = Math.min(HOLD.g, Math.max(...eq.bands.map(b => of(im.dev).filter(b).g))), bands = [...im.bands];
+    if (DEV[im.dev].kind === 'wp' && g > 0) bands[bands.length - 1] = wp.band(im.dev, { ...HOLD, g }); return { ...im, bands, pre: eq.pre };
   }
   const usable = im => ({ ...im, bands: im.bands.map(b => { const f = of(im.dev).filter(b); return f.type === '?' && f.f === 65535 ? of(im.dev).band(im.dev, { type: 'PK', f: 1000, g: 0, q: 1 }) : b; }) }); // never-used bands read as all ones
   const read = async (d, k, slot) => usable(await of(k).read(d, k, slot));
 
   // Puts an image on the dongle. backup(image) gets what was there and has to finish before anything is written.
-  async function put(im, { backup, step = () => {}, keepPre } = {}) { // keepPre: play as loud as what's on it now
+  async function put(im, { backup, step = () => {} } = {}) {
     const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now;
     try {
       step('Copying what’s on it now…'); if (D.kind === 'fiio') await fiio.start(d, k, im.slot);
-      now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}), ...(keepPre ? quiet(im, now) : {}) }; await backup?.(now);
+      now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}) }; await backup?.(now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
         step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) return { before: now, tries: t };
@@ -412,7 +412,7 @@ const DONGLE = (() => {
     try { const was = F ? await fiio.start(d, k, slot) : null, im = await read(d, k, slot); if (F && was !== slot) await set(d, DEV[k], C.slot, [was], 300); return im; }
     catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`); } finally { try { await d.close(); } catch {} }
   }
-  return Object.assign(api, { ready: () => typeof navigator !== 'undefined' && !!navigator.hid, here, allow, watch, image, same, describe, put, check, coefficients, crc8 });
+  return Object.assign(api, { ready: () => typeof navigator !== 'undefined' && !!navigator.hid, here, allow, watch, image, same, describe, quiet, put, check, coefficients, crc8 });
 })();
 if (typeof module !== 'undefined') module.exports = DONGLE;
 
@@ -2965,7 +2965,7 @@ const slotOf = () => DONGLE.DEV[S.dev].slots ? S.slot?.[S.dev] || 160 : 0, bk = 
 function pushUI(clear) {
   $('push').hidden = !live; if (!live) return; const d = EQ.DEVICES[S.dev], sl = DONGLE.DEV[S.dev].slots, b = saved[bk()], v = vals(cur);
   $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${x.name}</option>`).join(''); if (sl) $('slot').value = slotOf();
-  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = $('flat').hidden = $('flatP').hidden = !on; $('chk').disabled = $('flat').disabled = $('flatP').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
+  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = $('flat').hidden = $('flatP').hidden = !on; $('chk').disabled = $('flatP').disabled = busy || !v; $('flat').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
   $('undoP').hidden = !on || !b?.prev; $('orig').hidden = !on || !b?.orig || DONGLE.same(b.orig, b.prev);
   if (clear) { say(''); $('on').hidden = true; }
 }
@@ -2978,11 +2978,11 @@ async function sense() { // follow whatever is plugged in
   if (fresh.length && !fresh.includes(S.dev) && (!here.includes(S.dev) || fresh.length === 1)) { if (edited) toast(`${EQ.DEVICES[fresh[0]].name} plugged in. Your edits are for the ${EQ.DEVICES[S.dev].name}, so I haven’t switched.`); else return use(fresh[0]); }
   pushUI();
 }
-async function put1(im, done, opt) {
+async function put1(im, done) {
   const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
   try {
-    const { before: now } = await DONGLE.put(im, { ...opt, step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); } }); // a half-written EQ never replaces the good copy
-    saved[k].dirty = false; keepB(); say(typeof done === 'string' ? done : done(DONGLE.describe(now).pre), 'good');
+    await DONGLE.put(im, { step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); } }); // a half-written EQ never replaces the good copy
+    saved[k].dirty = false; keepB(); say(done, 'good');
   } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or press Undo push.`) : e; }
 }
 const where = () => EQ.DEVICES[S.dev].name + (DONGLE.DEV[S.dev].slots ? ', ' + $('slot').selectedOptions[0].textContent : '');
@@ -2992,7 +2992,10 @@ const flat = () => { // takes the EQ off, and only that: never a factory reset
   return DONGLE.image(S.dev, fs, 0, slotOf());
 };
 $('flat').onclick = () => run(() => put1(flat(), `The ${where()} is flat now, with no EQ. It may play louder than before. Undo push brings the old EQ back.`));
-$('flatP').onclick = () => run(() => put1(flat(), p => p ? `The ${where()} is flat now, and still has its ${sg(p).replace('.0', '')} dB preamp. Undo push switches between this and the EQ, so you can compare them.` : `The ${where()} is flat now. It had no preamp to keep.`, { keepPre: true }));
+$('flatP').onclick = () => run(() => { // the page's preamp, not the one already in that slot
+  const eq = image(), p = DONGLE.describe(eq).pre, more = DONGLE.DEV[S.dev].slots ? ' To compare, push the EQ to another slot and switch between the two.' : ' To compare, press Push to hear the EQ again.';
+  return put1(DONGLE.quiet(flat(), eq), `The ${where()} is flat now, with ${p ? `the ${sg(p).replace('.0', '')} dB preamp from this page` : 'no preamp, because the EQ on this page needs none'}.${more}`);
+});
 $('undoP').onclick = () => run(() => put1(saved[bk()].prev, `The EQ from before is back on the ${where()}.`));
 $('orig').onclick = () => run(() => put1(saved[bk()].orig, `The original EQ is back on the ${where()}.`));
 $('chk').onclick = () => run(async () => {

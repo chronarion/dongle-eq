@@ -142,19 +142,19 @@ const DONGLE = (() => {
   // Nobody has measured this on the Micro, where the extra band does no harm.
   // Going flat would switch that off and get louder, so keeping the level means keeping one boost, up where nobody hears it.
   const HOLD = { type: 'PK', f: 20000, g: 4, q: 10 };
-  function quiet(im, now) {
-    const g = Math.min(HOLD.g, Math.max(...now.bands.map(b => of(im.dev).filter(b).g))), bands = [...im.bands];
-    if (DEV[im.dev].kind === 'wp' && g > 0) bands[bands.length - 1] = wp.band(im.dev, { ...HOLD, g }); return { bands, pre: now.pre };
+  function quiet(im, eq) { // a flat image that plays as loud as this EQ
+    const g = Math.min(HOLD.g, Math.max(...eq.bands.map(b => of(im.dev).filter(b).g))), bands = [...im.bands];
+    if (DEV[im.dev].kind === 'wp' && g > 0) bands[bands.length - 1] = wp.band(im.dev, { ...HOLD, g }); return { ...im, bands, pre: eq.pre };
   }
   const usable = im => ({ ...im, bands: im.bands.map(b => { const f = of(im.dev).filter(b); return f.type === '?' && f.f === 65535 ? of(im.dev).band(im.dev, { type: 'PK', f: 1000, g: 0, q: 1 }) : b; }) }); // never-used bands read as all ones
   const read = async (d, k, slot) => usable(await of(k).read(d, k, slot));
 
   // Puts an image on the dongle. backup(image) gets what was there and has to finish before anything is written.
-  async function put(im, { backup, step = () => {}, keepPre } = {}) { // keepPre: play as loud as what's on it now
+  async function put(im, { backup, step = () => {} } = {}) {
     const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now;
     try {
       step('Copying what’s on it now…'); if (D.kind === 'fiio') await fiio.start(d, k, im.slot);
-      now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}), ...(keepPre ? quiet(im, now) : {}) }; await backup?.(now);
+      now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}) }; await backup?.(now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
         step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) return { before: now, tries: t };
@@ -167,6 +167,6 @@ const DONGLE = (() => {
     try { const was = F ? await fiio.start(d, k, slot) : null, im = await read(d, k, slot); if (F && was !== slot) await set(d, DEV[k], C.slot, [was], 300); return im; }
     catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`); } finally { try { await d.close(); } catch {} }
   }
-  return Object.assign(api, { ready: () => typeof navigator !== 'undefined' && !!navigator.hid, here, allow, watch, image, same, describe, put, check, coefficients, crc8 });
+  return Object.assign(api, { ready: () => typeof navigator !== 'undefined' && !!navigator.hid, here, allow, watch, image, same, describe, quiet, put, check, coefficients, crc8 });
 })();
 if (typeof module !== 'undefined') module.exports = DONGLE;

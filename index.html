@@ -225,7 +225,7 @@ const slotOf = () => DONGLE.DEV[S.dev].slots ? S.slot?.[S.dev] || 160 : 0, bk = 
 function pushUI(clear) {
   $('push').hidden = !live; if (!live) return; const d = EQ.DEVICES[S.dev], sl = DONGLE.DEV[S.dev].slots, b = saved[bk()], v = vals(cur);
   $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${x.name}</option>`).join(''); if (sl) $('slot').value = slotOf();
-  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = $('flat').hidden = $('flatP').hidden = !on; $('chk').disabled = $('flat').disabled = $('flatP').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
+  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = $('flat').hidden = $('flatP').hidden = !on; $('chk').disabled = $('flatP').disabled = busy || !v; $('flat').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
   $('undoP').hidden = !on || !b?.prev; $('orig').hidden = !on || !b?.orig || DONGLE.same(b.orig, b.prev);
   if (clear) { say(''); $('on').hidden = true; }
 }
@@ -238,11 +238,11 @@ async function sense() { // follow whatever is plugged in
   if (fresh.length && !fresh.includes(S.dev) && (!here.includes(S.dev) || fresh.length === 1)) { if (edited) toast(`${EQ.DEVICES[fresh[0]].name} plugged in. Your edits are for the ${EQ.DEVICES[S.dev].name}, so I haven’t switched.`); else return use(fresh[0]); }
   pushUI();
 }
-async function put1(im, done, opt) {
+async function put1(im, done) {
   const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
   try {
-    const { before: now } = await DONGLE.put(im, { ...opt, step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); } }); // a half-written EQ never replaces the good copy
-    saved[k].dirty = false; keepB(); say(typeof done === 'string' ? done : done(DONGLE.describe(now).pre), 'good');
+    await DONGLE.put(im, { step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); } }); // a half-written EQ never replaces the good copy
+    saved[k].dirty = false; keepB(); say(done, 'good');
   } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or press Undo push.`) : e; }
 }
 const where = () => EQ.DEVICES[S.dev].name + (DONGLE.DEV[S.dev].slots ? ', ' + $('slot').selectedOptions[0].textContent : '');
@@ -252,7 +252,10 @@ const flat = () => { // takes the EQ off, and only that: never a factory reset
   return DONGLE.image(S.dev, fs, 0, slotOf());
 };
 $('flat').onclick = () => run(() => put1(flat(), `The ${where()} is flat now, with no EQ. It may play louder than before. Undo push brings the old EQ back.`));
-$('flatP').onclick = () => run(() => put1(flat(), p => p ? `The ${where()} is flat now, and still has its ${sg(p).replace('.0', '')} dB preamp. Undo push switches between this and the EQ, so you can compare them.` : `The ${where()} is flat now. It had no preamp to keep.`, { keepPre: true }));
+$('flatP').onclick = () => run(() => { // the page's preamp, not the one already in that slot
+  const eq = image(), p = DONGLE.describe(eq).pre, more = DONGLE.DEV[S.dev].slots ? ' To compare, push the EQ to another slot and switch between the two.' : ' To compare, press Push to hear the EQ again.';
+  return put1(DONGLE.quiet(flat(), eq), `The ${where()} is flat now, with ${p ? `the ${sg(p).replace('.0', '')} dB preamp from this page` : 'no preamp, because the EQ on this page needs none'}.${more}`);
+});
 $('undoP').onclick = () => run(() => put1(saved[bk()].prev, `The EQ from before is back on the ${where()}.`));
 $('orig').onclick = () => run(() => put1(saved[bk()].orig, `The original EQ is back on the ${where()}.`));
 $('chk').onclick = () => run(async () => {
