@@ -48,6 +48,9 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
     if (k === 'max') await p.screenshot({ path: out + '/reset.png' });
     await p.click('#undoP'); await said(p, /before is back/); ok(await p.evaluate(k => JSON.stringify(M.devs[k].flash), k) === held, k + ': undo brings the old EQ back exactly');
   } };
-  await Promise.all([reset, silent, main, slots, micro, trouble, detect].map(f => f().catch(e => ok(false, f.name + ': ' + e.message.split('\n').slice(0, 5).join(' ')))));
+  const rig = async () => { const p = await open(), warn = () => p.textContent('#warn'), kin = '#tgt optgroup[label*="same rig"] option'; await p.click('#hps button:has-text("ARTA")'); ok(await p.locator(kin).count() === 31 && /different type of test rig/.test(await warn()), 'ARTA offers 31 same-rig targets, and warns for Harman');
+    await p.selectOption('#tgt', 'h:Sennheiser HD 600 (2025)|Foxtoldmeso'); ok(await warn() === '' && parseFloat(await p.textContent('#n1')) < 1, 'ARTA to a same-rig HD 600 needs no warning'); await p.screenshot({ path: out + '/rig.png' });
+    await p.click('#hps button:has-text("HD 800 S")'); ok(/this target’s curve/.test(await warn()), 'the same target warns for a headphone from another rig'); await p.selectOption('#tgt', 's:Harman over-ear 2018'); ok(await p.locator(kin).count() === 0 && await warn() === '', 'other headphones are unchanged'); await p.click('#moreT'); await p.fill('#q', 'strada'); await p.click('#hits button'); ok(/this target’s curve was converted/.test(await warn()), 'a converted target warns too'); };
+  await Promise.all([rig, reset, silent, main, slots, micro, trouble, detect].map(f => f().catch(e => ok(false, f.name + ': ' + e.message.split('\n').slice(0, 5).join(' ')))));
   ok(!errs.length, 'no script errors ' + errs.join(' | ')); await b.close(); process.exit(bad ? 1 : 0);
 })();

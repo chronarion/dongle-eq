@@ -98,7 +98,7 @@ dialog::backdrop{background:#040a1cb0}dialog>div{padding:18px;display:grid;gap:1
   <section><h2 id="howT"></h2><ol id="how"></ol></section>
  </div>
 </main>
-<footer class="in"><p>Measurements come from oratory1990, Super Review, Kuulokenurkka, kr0mka and Jaytiss through the AutoEq project, plus Jaytiss and Hu-Fi for the Moondrop Psyche and Foxtoldmeso for the Meze ARTA. Your own pair, pads, tips and seal will differ a little, so use this as a starting point and trust your ears.</p><p id="credit" hidden>The dongle connection builds on protocol work by devicePEQ (© 2024 Jerome O’Flaherty) and Contour. It isn’t made or endorsed by CrinEar or FiiO.</p>
+<footer class="in"><p>Measurements come from oratory1990, Super Review, Kuulokenurkka, kr0mka and Jaytiss through the AutoEq project, plus Jaytiss and Hu-Fi for the Moondrop Psyche and Foxtoldmeso for the Meze ARTA and the headphones measured alongside it. Your own pair, pads, tips and seal will differ a little, so use this as a starting point and trust your ears.</p><p id="credit" hidden>The dongle connection builds on protocol work by devicePEQ (© 2024 Jerome O’Flaherty) and Contour. It isn’t made or endorsed by CrinEar or FiiO.</p>
  <div class="row"><button id="exp" hidden>Export my collection</button><button id="imp">Import a collection</button><input type="file" id="impF" accept=".json,application/json" aria-label="Collection file" hidden></div></footer>
 <dialog id="dlg" aria-labelledby="dT"><div><div class="row" style="justify-content:space-between"><h2 id="dT"></h2><button id="dX">Close</button></div>
  <div class="tabs"><button id="tLib">Search library</button><button id="tOwn">Add my own curve</button></div>
@@ -176,8 +176,9 @@ function targets() {
   const f = cur.form, opt = (k, n) => `<option value="${esc(k)}">${esc(n)}</option>`, grp = (l, o) => o.length ? `<optgroup label="${l}">${o.join('')}</optgroup>` : '';
   const pop = POP[f].map(n => find(n, cur.lib?.s) || find(n)).filter(x => x && x.n !== cur.lib?.n), list = [];
   if (!target(S.t[f] || '', f)) S.t[f] = f === 'o' ? 's:Harman over-ear 2018' : 's:Harman in-ear 2019';
+  const kin = OTHER_RIG.includes(cur.lib?.s) ? LIB.filter(x => x.f === f && x.s === cur.lib.s && base(x.n) !== base(cur.lib.n)) : [];
   $('tgt').innerHTML = grp('Favourites', favs().filter(x => x.form === f).map(x => opt('f:' + x.id, x.name))) + grp('Target curves', STD.filter(x => x.f === f).map(x => opt('s:' + x.n, x.n)))
-    + grp('Sound like one of mine', hps().filter(x => x.form === f && x.id !== cur.id && vals(x)).map(x => opt('m:' + x.id, x.name))) + grp('Sound like', pop.map(x => opt(`h:${x.n}|${x.s}`, x.n)));
+    + grp('Sound like: measured on the same rig', kin.map(x => opt(`h:${x.n}|${x.s}`, x.n))) + grp('Sound like one of mine', hps().filter(x => x.form === f && x.id !== cur.id && vals(x)).map(x => opt('m:' + x.id, x.name))) + grp('Sound like', pop.filter(x => !kin.includes(x)).map(x => opt(`h:${x.n}|${x.s}`, x.n)));
   $('tgt').value = S.t[f]; if ($('tgt').value !== S.t[f]) { $('tgt').insertAdjacentHTML('beforeend', opt(S.t[f], target(S.t[f], f).n)); $('tgt').value = S.t[f]; }
   tgt = target(S.t[f], f); const on = !!tgt.fav; $('star').setAttribute('aria-pressed', on); $('star').textContent = on ? '★' : '☆'; $('star').setAttribute('aria-label', on ? 'Remove target from favourites' : 'Save target as favourite');
 }
@@ -198,7 +199,8 @@ function after() {
   const d = EQ.DEVICES[S.dev], c = EQ.curve(fs, d), top = Math.min(S.top, 10000), left = err.map((e, i) => e - c[i]);
   $('refit').hidden = !edited; $('kt').textContent = tgt.n; $('bassO').textContent = sg(S.bass) + ' dB'; $('trebO').textContent = sg(S.treb) + ' dB';
   $('n0').textContent = EQ.miss(err, top).toFixed(1) + ' dB'; $('n1').textContent = EQ.miss(left, top).toFixed(1) + ' dB'; $('n2').textContent = sg(EQ.preamp(fs, d)).replace('.0', '') + ' dB';
-  $('warn').textContent = OTHER_RIG.includes(cur.lib?.s) ? `${cur.lib.s} used a different type of test rig, so this curve was converted to suit these targets. Trust it up to about 5 kHz. Above that it can be 2 to 3 dB off, so try “Correct up to 6 kHz” if the treble sounds wrong.` : tgt.s && cur.lib && tgt.s !== cur.lib.s ? `These two were measured on different equipment (${cur.lib.s} and ${tgt.s}), so treat the treble match as approximate.` : '';
+  const a = cur.lib?.s, b = tgt.s, odd = [a, b].find(s => OTHER_RIG.includes(s)); // the same source on both sides needs no warning
+  $('warn').textContent = a && a === b ? '' : odd ? `${odd} used a different type of test rig, so ${odd === a ? 'this headphone’s' : 'this target’s'} curve was converted to make them comparable. Trust it up to about 5 kHz. Above that it can be 2 to 3 dB off, so try “Correct up to 6 kHz” if the treble sounds wrong.${odd === a ? ' Targets under “Measured on the same rig” don’t have this problem.' : ''}` : b && a ? `These two were measured on different equipment (${a} and ${b}), so treat the treble match as approximate.` : '';
   how(); pushUI(); draw(H.map((x, i) => x + c[i])); keep();
 }
 const USB = typeof DONGLE !== 'undefined', live = USB && DONGLE.ready(); // the copy that runs outside Claude can write to the dongle
@@ -315,7 +317,7 @@ $('tLib').onclick = () => tab(false); $('tOwn').onclick = () => tab(true); $('dX
 let hits = []; const squash = t => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 function search() {
   const w = $('q').value.toLowerCase().split(/\s+/).map(squash).filter(Boolean), pool = adding === 'target' ? LIB.filter(x => x.f === cur.form) : LIB;
-  const m = pool.filter(x => { const a = squash(x.n) + ' ' + squash(base(x.n)); return w.every(t => a.includes(t)); }); hits = m.slice(0, 60);
+  const m = pool.filter(x => { const a = squash(x.n) + ' ' + squash(base(x.n)); return w.every(t => a.includes(t)); }); if (adding === 'target') m.sort((x, y) => (y.s === cur.lib?.s) - (x.s === cur.lib?.s)); hits = m.slice(0, 60);
   $('qn').textContent = !m.length ? 'Nothing by that name. Add my own curve lets you paste a measurement.' : `${m.length.toLocaleString()} ${m.length === 1 ? 'measurement' : 'measurements'}${m.length > 60 ? ', first 60 shown' : ''}${adding === 'target' ? '. Your headphones will be tuned to sound like the one you pick.' : ''}`;
   $('hits').innerHTML = hits.map((x, i) => `<li><span>${esc(x.n)}<small>${FORM[x.f]}, ${esc(x.s)}</small></span><button data-i="${i}">${adding === 'target' ? 'Save' : fixing ? 'Use' : 'Add'}</button></li>`).join('');
 }

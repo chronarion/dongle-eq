@@ -6,7 +6,7 @@ The curves in `lib.json` and `dongle-eq.html` are resampled from other people's 
 
 - oratory1990, Super Review, Kuulokenurkka, kr0mka and Jaytiss, and most target curves, through [AutoEq](https://github.com/jaakkopasanen/AutoEq)
 - Moondrop Psyche: [Jaytiss](https://jaytiss.squig.link) and [Hu-Fi](https://hu-fi.squig.link) (source files in `tools/extra`)
-- Meze ARTA: [Foxtoldmeso](https://foxtoldmeso.squig.link), converted from a B&K 5128 to suit GRAS-type targets, so approximate above 5 kHz. The method is in `tools/extra/converted.json`.
+- Meze ARTA and 23 more over-ears: [Foxtoldmeso](https://foxtoldmeso.squig.link), converted from a B&K 5128 to suit GRAS-type targets, so approximate above 5 kHz. The method is in `tools/extra/converted.json`.
 - IEF Neutral 2023 target: Crinacle
 
 ## Dongle protocols
