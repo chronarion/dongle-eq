@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Text:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eceef3,#070f26);--panel:light-dark(#fff,#0f1a38);--ink:light-dark(#0e1730,#eef1fa);--mute:light-dark(#55607c,#a3aecb);--line:light-dark(#d5dae6,#2a3860);--band:light-dark(#0b1f4b,#0a1531);--tgt:light-dark(#2a6fdb,#4a8df0);--res:light-dark(#e0115f,#f0458a);--raw:light-dark(#8089a0,#8390b3);--btn:light-dark(#e0115f,#d31a62)}
+:root{color-scheme:light dark;--bg:light-dark(#eceef3,#070f26);--panel:light-dark(#fff,#0f1a38);--ink:light-dark(#0e1730,#eef1fa);--mute:light-dark(#55607c,#a3aecb);--line:light-dark(#d5dae6,#2a3860);--band:light-dark(#0b1f4b,#0a1531);--tgt:light-dark(#2a6fdb,#4a8df0);--res:light-dark(#e0115f,#f0458a);--raw:light-dark(#8089a0,#8390b3);--don:light-dark(#b86a00,#cf8a1c);--btn:light-dark(#e0115f,#d31a62)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
@@ -41,7 +41,7 @@ label,.lab{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
 #star{width:44px;padding:0;font-size:20px;flex:none}#star[aria-pressed=true]{color:var(--res)}
 input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--res)}
 .sl{display:flex;justify-content:space-between}.sl output{font-weight:500}
-#key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin-bottom:4px}#key span{display:inline-flex;align-items:center;gap:7px}#key i{width:22px;border-top:3px solid}
+#key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin-bottom:4px}#key span{display:inline-flex;align-items:center;gap:7px}#key i{width:22px;border-top:3px solid}#key [hidden]{display:none}#key button{min-height:28px;padding:0 8px;font-size:13px;margin:-4px 0}
 #plot{position:relative}#g{display:block;width:100%;height:clamp(280px,44vw,440px);touch-action:pan-y}
 #g text{fill:var(--mute);font-size:13px}
 #tip{position:absolute;top:8px;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;white-space:nowrap;box-shadow:0 4px 14px #0003}
@@ -69,7 +69,7 @@ dialog::backdrop{background:#040a1cb0}dialog>div{padding:18px;display:grid;gap:1
   <div class="row top"><div><h2 id="title">Loading measurements…</h2><p class="note" id="from"></p></div><button id="drop" hidden>Remove from collection</button></div>
   <div id="empty" hidden><h2>No measurement for this one yet</h2><p id="why"></p><div class="row"><button class="main" id="giveCurve">Add its curve</button><button id="findCurve">Search the library</button></div></div>
   <div id="view" hidden>
-   <div id="key"><span><i style="border-color:var(--raw)"></i>As measured</span><span><i style="border-color:var(--tgt);border-top-style:dashed"></i><span id="kt">Target</span></span><span><i style="border-color:var(--res)"></i>With EQ</span></div>
+   <div id="key"><span><i style="border-color:var(--raw)"></i>As measured</span><span><i style="border-color:var(--tgt);border-top-style:dashed"></i><span id="kt">Target</span></span><span><i style="border-color:var(--res)"></i>With EQ</span><span id="kd" hidden><i style="border-color:var(--don);border-top-style:dotted"></i><span id="kdN"></span><button id="kdX">Hide</button></span></div>
    <div id="plot"><svg id="g" role="img" aria-label="Frequency response before and after EQ, against the target"></svg><div id="tip" hidden></div></div>
    <div id="nums"><div><b id="n0"></b><span>average miss now</span></div><div><b id="n1"></b><span id="n1L">average miss with EQ</span></div><div><b id="n2"></b><span>preamp</span></div></div>
    <p class="note" id="capN" style="margin-top:10px"></p><p class="note" id="warn" style="margin-top:10px"></p>
@@ -225,16 +225,16 @@ const slotOf = () => DONGLE.DEV[S.dev].slots ? S.slot?.[S.dev] || 160 : 0, bk = 
 function pushUI(clear) {
   $('push').hidden = !live; if (!live) return; const d = EQ.DEVICES[S.dev], sl = DONGLE.DEV[S.dev].slots, b = saved[bk()], v = vals(cur);
   $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${x.name}</option>`).join(''); if (sl) $('slot').value = slotOf();
-  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = $('flat').hidden = $('flatP').hidden = !on; $('chk').disabled = $('flatP').disabled = busy || !v; $('flat').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
+  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = $('flat').hidden = $('flatP').hidden = !on; $('flatP').disabled = busy || !v; $('chk').disabled = $('flat').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
   $('undoP').hidden = !on || !b?.prev; $('orig').hidden = !on || !b?.orig || DONGLE.same(b.orig, b.prev);
-  if (clear) { say(''); $('on').hidden = true; }
+  if (clear) { say(''); $('on').hidden = true; } if (R) draw();
 }
 const image = () => { const d = EQ.DEVICES[S.dev]; return DONGLE.image(S.dev, fs, EQ.preamp(fs, d), slotOf()); };
 async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.length = 0; pushUI(); try { await job(); } catch (e) { say(e.message, 'err'); $('det').hidden = false; } busy = false; await sense(); }
 function use(k) { if (S.dev === k) return pushUI(); S.dev = k; keep(); pushUI(true); show(); }
 async function sense() { // follow whatever is plugged in
   if (!live || busy) return; let l = []; try { l = await DONGLE.here(); } catch {} if (busy) return;
-  const fresh = l.filter(k => !here.includes(k)); here = l;
+  const fresh = l.filter(k => !here.includes(k)); here = l; if (seen && !l.includes(seen.k.split(':')[0])) seen = null; // unplugged, so it could change
   if (fresh.length && !fresh.includes(S.dev) && (!here.includes(S.dev) || fresh.length === 1)) { if (edited) toast(`${EQ.DEVICES[fresh[0]].name} plugged in. Your edits are for the ${EQ.DEVICES[S.dev].name}, so I haven’t switched.`); else return use(fresh[0]); }
   pushUI();
 }
@@ -242,7 +242,7 @@ async function put1(im, done) {
   const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
   try {
     await DONGLE.put(im, { step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); } }); // a half-written EQ never replaces the good copy
-    saved[k].dirty = false; keepB(); say(done, 'good');
+    saved[k].dirty = false; keepB(); say(done, 'good'); if (seen) know(im);
   } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or press Undo push.`) : e; }
 }
 const where = () => EQ.DEVICES[S.dev].name + (DONGLE.DEV[S.dev].slots ? ', ' + $('slot').selectedOptions[0].textContent : '');
@@ -259,30 +259,35 @@ $('flatP').onclick = () => run(() => { // the page's preamp, not the one already
 $('undoP').onclick = () => run(() => put1(saved[bk()].prev, `The EQ from before is back on the ${where()}.`));
 $('orig').onclick = () => run(() => put1(saved[bk()].orig, `The original EQ is back on the ${where()}.`));
 $('chk').onclick = () => run(async () => {
-  say('Reading the dongle…'); const im = await DONGLE.check(S.dev, slotOf()); let match = false; try { match = !!vals(cur) && DONGLE.same(im, image()); } catch {}
-  if (match) return say(`The ${where()} holds exactly the EQ on this page.`, 'good');
-  const x = DONGLE.describe(im), on = x.fs.filter(f => f.g); say(!on.length && x.pre && !match ? `The ${where()} is flat, with a ${sg(x.pre).replace('.0', '')} dB preamp.` : on.length || x.pre ? `The ${where()} holds a different EQ from this page:` : `The ${where()} has no EQ on it. It’s flat.`);
+  say('Reading the dongle…'); const im = await DONGLE.check(S.dev, slotOf()); know(im); const dots = vals(cur) ? ' It’s the dotted line on the graph.' + (seen.odd ? ' It also has a type of filter I can’t draw.' : '') : ''; let match = false; try { match = !!vals(cur) && DONGLE.same(im, image()); } catch {}
+  if (match) return say(`The ${where()} holds exactly the EQ on this page.${dots}`, 'good');
+  const x = DONGLE.describe(im), on = x.fs.filter(f => f.g); say(!on.length && x.pre && !match ? `The ${where()} is flat, with a ${sg(x.pre).replace('.0', '')} dB preamp.${dots}` : on.length || x.pre ? `The ${where()} holds a different EQ from this page.${dots}` : `The ${where()} has no EQ on it. It’s flat.${dots}`);
   if (on.length || x.pre) { $('on').textContent = `Preamp ${x.pre} dB\n` + on.map(f => `${{ PK: 'Peak', LS: 'Low shelf', HS: 'High shelf' }[f.type] || 'Other'}  ${f.f} Hz  ${sg(f.g)} dB  Q ${f.q.toFixed(2)}`).join('\n'); $('on').hidden = false; }
 });
 $('slot').onchange = e => { S.slot = { ...S.slot, [S.dev]: +e.target.value }; keep(); pushUI(true); };
-let R = null;
+// What a read found on the dongle, drawn as this headphone would sound with it. Later pushes keep it up to date.
+let R = null, seen = null;
+const know = im => { const x = DONGLE.describe(im), ok = f => f.type !== '?' && f.f > 0 && f.q > 0; seen = { k: bk(), n: where(), fs: x.fs.filter(f => f.g && ok(f)), odd: x.fs.some(f => f.type === '?') }; draw(); };
+const held = () => { if (!live || !H || seen?.k !== bk()) return null; const c = EQ.curve(seen.fs, EQ.DEVICES[S.dev]); return H.map((x, i) => x + c[i]); };
+$('kdX').onclick = () => { seen = null; draw(); };
 const X = (f, w) => 34 + (w - 44) * Math.log(f / 20) / Math.log(1000), svg = $('g');
 function draw(r) {
   if (r) R = r; const w = svg.clientWidth, h = svg.clientHeight; if (!R || !w) return;
-  const m = Math.max(12, ...[H, T, R].flatMap(a => a.map((x, i) => G[i] < 15000 ? Math.abs(x) : 0))), lim = Math.ceil(m / 5) * 5, Y = v => 10 + (h - 36) * (lim - v) / (2 * lim);
+  const D = held(); $('kd').hidden = !D; if (D) $('kdN').textContent = 'On the ' + seen.n;
+  const m = Math.max(12, ...[H, T, R, ...(D ? [D] : [])].flatMap(a => a.map((x, i) => G[i] < 15000 ? Math.abs(x) : 0))), lim = Math.ceil(m / 5) * 5, Y = v => 10 + (h - 36) * (lim - v) / (2 * lim);
   const path = a => 'M' + a.map((v, i) => X(G[i], w).toFixed(1) + ' ' + Y(Math.max(-lim, Math.min(lim, v))).toFixed(1)).join('L'), a = [], x0 = X(S.top, w);
   a.push(`<rect x="${x0}" y="10" width="${Math.max(0, w - 10 - x0)}" height="${h - 36}" fill="var(--line)" opacity=".35"/>`);
   for (let v = -lim; v <= lim; v += 5) a.push(`<line x1="34" x2="${w - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" ${v ? 'opacity=".6"' : ''}/><text x="28" y="${Y(v) + 4}" text-anchor="end">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}</text>`);
   for (const [f, l] of [[20, '20'], [50, '50'], [100, '100'], [200, '200'], [500, '500'], [1000, '1k'], [2000, '2k'], [5000, '5k'], [10000, '10k'], [20000, '20k Hz']]) if (w > 480 || ![50, 500, 5000, 20000].includes(f)) a.push(`<line x1="${X(f, w)}" x2="${X(f, w)}" y1="10" y2="${h - 26}" stroke="var(--line)" opacity=".6"/><text x="${X(f, w)}" y="${h - 8}" text-anchor="${f === 20000 ? 'end' : 'middle'}">${l}</text>`);
   if (w - 10 - x0 > 84) a.push(`<text x="${x0 + 6}" y="26">left alone</text>`);
-  a.push(`<path d="${path(H)}" fill="none" stroke="var(--raw)" stroke-width="2"/><path d="${path(R)}" fill="none" stroke="var(--res)" stroke-width="3" stroke-linejoin="round"/><path d="${path(T)}" fill="none" stroke="var(--tgt)" stroke-width="2" stroke-dasharray="7 5"/><line id="cx" y1="10" y2="${h - 26}" stroke="var(--ink)" visibility="hidden"/>`);
+  a.push(`<path d="${path(H)}" fill="none" stroke="var(--raw)" stroke-width="2"/><path d="${path(R)}" fill="none" stroke="var(--res)" stroke-width="3" stroke-linejoin="round"/><path d="${path(T)}" fill="none" stroke="var(--tgt)" stroke-width="2" stroke-dasharray="7 5"/>${D ? `<path d="${path(D)}" fill="none" stroke="var(--don)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="0.1 7"/>` : ''}<line id="cx" y1="10" y2="${h - 26}" stroke="var(--ink)" visibility="hidden"/>`);
   svg.innerHTML = a.join('');
 }
 const ro = new ResizeObserver(() => draw()); ro.observe(svg);
 svg.onpointermove = e => {
   if (!R) return; const w = svg.clientWidth, x = e.clientX - svg.getBoundingClientRect().left, i = Math.max(0, Math.min(119, Math.round(119 * (x - 34) / (X(G[119], w) - 34)))), px = X(G[i], w), t = $('tip'), c = $('cx');
   c.setAttribute('x1', px); c.setAttribute('x2', px); c.setAttribute('visibility', 'visible');
-  t.innerHTML = `<b>${G[i] < 1000 ? Math.round(G[i]) + ' Hz' : (G[i] / 1000).toFixed(1) + ' kHz'}</b><br>As measured ${sg(H[i])} dB<br>Target ${sg(T[i])} dB<br>With EQ ${sg(R[i])} dB`; t.hidden = false;
+  t.innerHTML = `<b>${G[i] < 1000 ? Math.round(G[i]) + ' Hz' : (G[i] / 1000).toFixed(1) + ' kHz'}</b><br>As measured ${sg(H[i])} dB<br>Target ${sg(T[i])} dB<br>With EQ ${sg(R[i])} dB${(D => D ? `<br>On the dongle ${sg(D[i])} dB` : '')(held())}`; t.hidden = false;
   t.style.left = (px > w / 2 ? px - t.offsetWidth - 12 : px + 12) + 'px';
 };
 svg.onpointerleave = () => { $('tip').hidden = true; $('cx')?.setAttribute('visibility', 'hidden'); };
