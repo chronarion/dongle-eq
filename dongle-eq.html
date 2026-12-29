@@ -80,7 +80,7 @@ dialog::backdrop{background:#040a1cb0}dialog>div{padding:18px;display:grid;gap:1
   <div id="push" hidden>
    <div id="slotW"><label for="slot">Save it in</label><select id="slot"></select></div>
    <button class="main" id="go"></button>
-   <div class="row"><button id="chk">Check dongle</button><button id="flat">Reset to flat</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore original</button></div>
+   <div class="row"><button id="chk">Check dongle</button><button id="flat">Reset to flat</button><button id="flatP">Flat + preamp</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore original</button></div>
    <p class="note" id="pst" role="status"></p><pre id="on" hidden></pre><button id="det" hidden>Copy details</button>
   </div>
   <div><label for="tgt">Target</label><div class="row" style="flex-wrap:nowrap"><select id="tgt"></select><button id="star" aria-label="Save target as favourite" aria-pressed="false">☆</button></div><button id="moreT" style="width:100%;margin-top:8px">More targets</button></div>
@@ -384,11 +384,11 @@ const DONGLE = (() => {
   const read = async (d, k, slot) => usable(await of(k).read(d, k, slot));
 
   // Puts an image on the dongle. backup(image) gets what was there and has to finish before anything is written.
-  async function put(im, { backup, step = () => {} } = {}) {
+  async function put(im, { backup, step = () => {}, keepPre } = {}) { // keepPre: leave the preamp as it is now
     const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now;
     try {
       step('Copying what’s on it now…'); if (D.kind === 'fiio') await fiio.start(d, k, im.slot);
-      now = await read(d, k, im.slot); const want = D.kind === 'wp' ? { ...im, slot: now.slot } : im; await backup?.(now);
+      now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}), ...(keepPre ? { pre: now.pre } : {}) }; await backup?.(now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
         step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) return { before: now, tries: t };
@@ -2954,7 +2954,7 @@ const slotOf = () => DONGLE.DEV[S.dev].slots ? S.slot?.[S.dev] || 160 : 0, bk = 
 function pushUI(clear) {
   $('push').hidden = !live; if (!live) return; const d = EQ.DEVICES[S.dev], sl = DONGLE.DEV[S.dev].slots, b = saved[bk()], v = vals(cur);
   $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${x.name}</option>`).join(''); if (sl) $('slot').value = slotOf();
-  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = $('flat').hidden = !on; $('chk').disabled = $('flat').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
+  const on = here.includes(S.dev); $('go').textContent = on ? `Push to ${d.name}` : here.length ? `Connect ${d.name}` : 'Connect dongle'; $('go').disabled = busy || (on && !v); $('chk').hidden = $('flat').hidden = $('flatP').hidden = !on; $('chk').disabled = $('flat').disabled = $('flatP').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = busy; for (const x of $('devs').children) { x.disabled = busy; x.classList.toggle('in-use', here.includes(x.dataset.d)); }
   $('undoP').hidden = !on || !b?.prev; $('orig').hidden = !on || !b?.orig || DONGLE.same(b.orig, b.prev);
   if (clear) { say(''); $('on').hidden = true; }
 }
@@ -2967,25 +2967,27 @@ async function sense() { // follow whatever is plugged in
   if (fresh.length && !fresh.includes(S.dev) && (!here.includes(S.dev) || fresh.length === 1)) { if (edited) toast(`${EQ.DEVICES[fresh[0]].name} plugged in. Your edits are for the ${EQ.DEVICES[S.dev].name}, so I haven’t switched.`); else return use(fresh[0]); }
   pushUI();
 }
-async function put1(im, done) {
+async function put1(im, done, opt) {
   const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
   try {
-    await DONGLE.put(im, { step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); } }); // a half-written EQ never replaces the good copy
-    saved[k].dirty = false; keepB(); say(done, 'good');
+    const { before: now } = await DONGLE.put(im, { ...opt, step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); } }); // a half-written EQ never replaces the good copy
+    saved[k].dirty = false; keepB(); say(typeof done === 'string' ? done : done(DONGLE.describe(now).pre), 'good');
   } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or press Undo push.`) : e; }
 }
 const where = () => EQ.DEVICES[S.dev].name + (DONGLE.DEV[S.dev].slots ? ', ' + $('slot').selectedOptions[0].textContent : '');
 $('go').onclick = () => here.includes(S.dev) ? run(() => put1(image(), `On the ${where()}: ${cur.name} to ${tgt.n}. Read back and it matches.`)) : run(async () => { const k = await DONGLE.allow(); here = [...new Set([...here, k])]; use(k); say(`${EQ.DEVICES[k].name} connected.`, 'good'); });
-$('flat').onclick = () => run(() => { // takes the EQ off, and only that: never a factory reset
+const flat = () => { // takes the EQ off, and only that: never a factory reset
   const fs = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].slice(0, EQ.DEVICES[S.dev].bands).map(f => ({ type: 'PK', f, g: 0, q: 1 }));
-  return put1(DONGLE.image(S.dev, fs, 0, slotOf()), `The ${where()} is flat now, with no EQ. It may play louder than before. Undo push brings the old EQ back.`);
-});
+  return DONGLE.image(S.dev, fs, 0, slotOf());
+};
+$('flat').onclick = () => run(() => put1(flat(), `The ${where()} is flat now, with no EQ. It may play louder than before. Undo push brings the old EQ back.`));
+$('flatP').onclick = () => run(() => put1(flat(), p => p ? `The ${where()} is flat now, and still has its ${sg(p).replace('.0', '')} dB preamp. Undo push switches between this and the EQ, so you can compare them.` : `The ${where()} is flat now. It had no preamp to keep.`, { keepPre: true }));
 $('undoP').onclick = () => run(() => put1(saved[bk()].prev, `The EQ from before is back on the ${where()}.`));
 $('orig').onclick = () => run(() => put1(saved[bk()].orig, `The original EQ is back on the ${where()}.`));
 $('chk').onclick = () => run(async () => {
   say('Reading the dongle…'); const im = await DONGLE.check(S.dev, slotOf()); let match = false; try { match = !!vals(cur) && DONGLE.same(im, image()); } catch {}
   if (match) return say(`The ${where()} holds exactly the EQ on this page.`, 'good');
-  const x = DONGLE.describe(im), on = x.fs.filter(f => f.g); say(on.length || x.pre ? `The ${where()} holds a different EQ from this page:` : `The ${where()} has no EQ on it. It’s flat.`);
+  const x = DONGLE.describe(im), on = x.fs.filter(f => f.g); say(!on.length && x.pre && !match ? `The ${where()} is flat, with a ${sg(x.pre).replace('.0', '')} dB preamp.` : on.length || x.pre ? `The ${where()} holds a different EQ from this page:` : `The ${where()} has no EQ on it. It’s flat.`);
   if (on.length || x.pre) { $('on').textContent = `Preamp ${x.pre} dB\n` + on.map(f => `${{ PK: 'Peak', LS: 'Low shelf', HS: 'High shelf' }[f.type] || 'Other'}  ${f.f} Hz  ${sg(f.g)} dB  Q ${f.q.toFixed(2)}`).join('\n'); $('on').hidden = false; }
 });
 $('slot').onchange = e => { S.slot = { ...S.slot, [S.dev]: +e.target.value }; keep(); pushUI(true); };

@@ -139,11 +139,11 @@ const DONGLE = (() => {
   const read = async (d, k, slot) => usable(await of(k).read(d, k, slot));
 
   // Puts an image on the dongle. backup(image) gets what was there and has to finish before anything is written.
-  async function put(im, { backup, step = () => {} } = {}) {
+  async function put(im, { backup, step = () => {}, keepPre } = {}) { // keepPre: leave the preamp as it is now
     const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now;
     try {
       step('Copying what’s on it now…'); if (D.kind === 'fiio') await fiio.start(d, k, im.slot);
-      now = await read(d, k, im.slot); const want = D.kind === 'wp' ? { ...im, slot: now.slot } : im; await backup?.(now);
+      now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}), ...(keepPre ? { pre: now.pre } : {}) }; await backup?.(now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
         step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) return { before: now, tries: t };

@@ -23,7 +23,7 @@ Your collection is saved in that browser only. Use Export and Import to move it.
 
 The Protocol Max has been tried on a real unit. The other two have only been tested against simulated dongles and published recordings.
 
-**Reset to flat** takes the EQ off. It doesn't touch the dongle's other settings.
+**Reset to flat** takes the EQ off. It doesn't touch the dongle's other settings. **Flat + preamp** does the same but leaves the volume cut in place, for comparing with and without EQ.
 
 ## Files
 
