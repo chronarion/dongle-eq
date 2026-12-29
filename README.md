@@ -23,8 +23,9 @@ Your collection is saved in that browser only. Use Export and Import in the "…
 | CrinEar Protocol Micro | 8 |
 | CrinEar Protocol Max | 10 |
 | FiiO BTR17 (USB mode) | 10 |
+| FiiO BTR25 (USB) | 10 |
 
-The Protocol Max has been tried on a real unit. The other two have only been tested against simulated dongles and published recordings.
+The Protocol Max has been tried on a real unit. The others have only been tested against simulated dongles and published recordings. The BTR25's EQ comes switched off, so the first push switches it on.
 
 The dongle menu, at the top right, also has:
 

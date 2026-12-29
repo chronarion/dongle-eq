@@ -2,7 +2,8 @@
 //
 // The message formats were worked out from devicePEQ (Copyright 2024 Jerome O'Flaherty, free to use, copy,
 // modify and distribute, github.com/jeromeof/devicePEQ), the measurements published by Contour
-// (github.com/Chronosauros/contour) and what FiiO's own web app sends.
+// (github.com/Chronosauros/contour), what FiiO's own web app sends, and for the BTR25 the notes from a real
+// one in dacctl (github.com/jeyraof/dacctl).
 //
 // An "image" is a whole EQ as the dongle holds it: { dev, slot, pre, bands: [[bytes]] }. Backing up, pushing,
 // checking and undoing all work on images, so an undo puts back the same bytes that were read.
@@ -13,6 +14,8 @@ const DONGLE = (() => {
     micro: { kind: 'wp', report: 75, pad: 63, is: d => d.vendorId === 0x3302 && d.productId === 0xC20F, filter: { vendorId: 0x3302, productId: 0xC20F }, rate: 93750, plays: 'bytes', pre: [-30, 0] },
     max: { kind: 'wp', report: 75, pad: 63, is: d => d.vendorId === 0x3302 && d.productId === 0x43CC, filter: { vendorId: 0x3302, productId: 0x43CC }, rate: 96000, plays: 'registers', pre: [-30, 0] },
     btr17: { kind: 'fiio', report: 7, pad: 0, is: d => d.vendorId === 0x2972 && /btr17/i.test(d.productName), filter: { vendorId: 0x2972 }, slots: range(160, 10), pre: [-24, 0], settle: 2000, move: 1000, gap: 100, crc: true, hint: ' On the BTR17 itself, check that its PEQ isn’t set to OFF, then unplug it, plug it back in and try again.' },
+    // sw: it has an EQ switch, which starts off. echo: it confirms each write, and drops one now and then. keeps: a write lasts without a save command.
+    btr25: { kind: 'fiio', report: 7, pad: 63, is: d => d.vendorId === 0x2972 && (d.productId === 0x95 || /btr25/i.test(d.productName)), filter: { vendorId: 0x2972 }, slots: range(160, 10), pre: [-24, 0], move: 1000, gap: 100, crc: true, sw: true, echo: true, keeps: true, tries: 5, hint: ' Unplug the BTR25, plug it back in and try again.' },
   };
   const api = { DEV, pace: 1, trace: [] }, nap = ms => new Promise(r => setTimeout(r, ms * api.pace));
   const name = k => EQS.DEVICES[k].name, lo = x => x & 255, hi = x => (x >> 8) & 255, s16 = x => x > 32767 ? x - 65536 : x;
@@ -50,8 +53,8 @@ const DONGLE = (() => {
     return d;
   }
   const send = (d, D, bytes) => { const b = new Uint8Array(Math.max(D.pad, bytes.length)); b.set(bytes); note('> ' + hexes(b)); return d.sendReport(D.report, b); };
-  async function ask(d, D, bytes, match, what) { // a question that gets no answer is asked three times
-    for (let t = 0; t < 3; t++) {
+  async function ask(d, D, bytes, match, what) { // a question that gets no answer is asked again
+    for (let t = 0; t < (D.tries || 3); t++) {
       let off; const answer = new Promise(res => {
         const on = e => { const b = new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength); note(`< ${e.reportId}: ${hexes(b)}`); if (e.reportId === D.report && match(b)) res(b); };
         d.addEventListener('inputreport', on); const tm = setTimeout(() => res(null), 1000 * api.pace); off = () => { clearTimeout(tm); d.removeEventListener('inputreport', on); };
@@ -92,24 +95,30 @@ const DONGLE = (() => {
     },
   };
 
-  /* ---- FiiO: the BTR17 ----
+  /* ---- FiiO: the BTR17 and BTR25 ----
      Saving is 0x19, as in FiiO's own app. Never send 0x21 here: FiiO's app calls that one RESET_TO_FACTORY.
-     Never write 0x1A, the EQ switch, either: a working BTR17 reads 0 there and FiiO's app leaves it alone. */
-  const GET = 0xBB, SET = 0xAA, C = { band: 0x15, slot: 0x16, gain: 0x17, count: 0x18, save: 0x19 }, WHAT = { 0x15: 'a band', 0x16: 'its preset', 0x17: 'its preamp', 0x18: 'its number of bands' };
+     0x1A is the EQ switch. Never write it to a BTR17: a working one reads 0 there and FiiO's app leaves it alone.
+     A BTR25 has a real switch, tested on one, and nothing is heard while it's off. */
+  const GET = 0xBB, SET = 0xAA, C = { band: 0x15, slot: 0x16, gain: 0x17, count: 0x18, save: 0x19, sw: 0x1A }, WHAT = { 0x1A: 'its EQ switch', 0x15: 'a band', 0x16: 'its preset', 0x17: 'its preamp', 0x18: 'its number of bands' };
   const crc8 = a => { let c = 0; for (const x of a) { c ^= x; for (let i = 0; i < 8; i++) c = c & 1 ? c >> 1 ^ 0x8C : c >> 1; } return c; };
   let seq = 0;
   const frame = (D, head, cmd, data = []) => { const n = D.crc ? seq = (seq + 1) & 65535 : 0, a = [head, head === GET ? 0x0B : 0x0A, hi(n), lo(n), cmd, data.length, ...data]; return [...a, D.crc ? crc8(a) : 0, 0xEE]; };
   const get = async (d, D, cmd, data = [], also = () => true) => { const b = await ask(d, D, frame(D, GET, cmd, data), b => b[0] === GET && b[1] === 0x0B && b[4] === cmd && b[5] > 0 && also(b), WHAT[cmd]); await nap(D.gap); return b; };
-  const set = async (d, D, cmd, data, ms = 150) => { await send(d, D, frame(D, SET, cmd, data)); await nap(ms); };
+  const set = async (d, D, cmd, data, ms = D.echo ? D.gap : 150) => {
+    const f = frame(D, SET, cmd, data); if (D.echo) await ask(d, D, f, b => b[0] === SET && b[1] === 0x0A && b[4] === cmd && b[6] === data[0]); else await send(d, D, f); await nap(ms);
+  };
   const fiio = {
     band: (k, f) => { const g = Math.round(f.g * 10), q = Math.round(f.q * 100); return [hi(g), lo(g), hi(f.f), lo(f.f), hi(q), lo(q), { PK: 0, LS: 1, HS: 2 }[f.type]]; },
     filter: b => ({ type: ['PK', 'LS', 'HS'][b[6]] || '?', g: s16(b[0] << 8 | b[1]) / 10, f: b[2] << 8 | b[3], q: (b[4] << 8 | b[5]) / 100 }),
     // FiiO units are known to store a Q a hundredth or two away from the one they were given.
     same: (a, b) => [0, 1, 2, 3, 6].every(i => a[i] === b[i]) && Math.abs((a[4] << 8 | a[5]) - (b[4] << 8 | b[5])) <= 2,
-    async start(d, k, slot) { // returns the preset it was on, then moves to the one we want
+    async start(d, k, slot, wake) { // returns the preset it was on, then moves to the one we want
       const D = DEV[k]; if (!D.slots.some(s => s.id === slot)) throw fault('Only the USER slots can be used.');
       const n = (await get(d, D, C.count))[6]; if (n !== EQS.DEVICES[k].bands) throw fault(`The ${name(k)} says it has ${n} bands and this expects ${EQS.DEVICES[k].bands}. Nothing was changed.`);
-      const was = (await get(d, D, C.slot))[6]; if (was !== slot) await fiio.go(d, k, slot); return was;
+      let off = !!D.sw && !(await get(d, D, C.sw))[6]; const woke = off && wake;
+      if (woke) { await set(d, D, C.sw, [1], 300); if (!(await get(d, D, C.sw))[6]) throw fault(`The ${name(k)}’s EQ is switched off and didn’t switch on. Nothing was changed.`); off = false; }
+      const was = (await get(d, D, C.slot))[6]; if (was !== slot && off) throw fault(`The ${name(k)}’s EQ is switched off, so only the slot it’s on can be checked. Click a version to switch the EQ on.`); // FiiO's app won't change slot while it's off
+      if (was !== slot) await fiio.go(d, k, slot); return { was, off, woke };
     },
     async go(d, k, slot) { const D = DEV[k]; await set(d, D, C.slot, [slot], D.move); if ((await get(d, D, C.slot))[6] !== slot) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); },
     async read(d, k, slot) {
@@ -120,7 +129,7 @@ const DONGLE = (() => {
     async write(d, k, im, now) { // turn down first and up last, so the change never gets louder than either EQ
       const D = DEV[k], g = v => set(d, D, C.gain, [hi(v), lo(v)]), low = Math.min(now.pre, im.pre); await g(low);
       for (const [i, b] of im.bands.entries()) await set(d, D, C.band, [i, ...b]);
-      if (low !== im.pre) await g(im.pre); await set(d, D, C.save, [im.slot], D.settle);
+      if (low !== im.pre) await g(im.pre); if (!D.keeps) await set(d, D, C.save, [im.slot], D.settle);
     },
   };
 
@@ -151,20 +160,20 @@ const DONGLE = (() => {
 
   // Puts an image on the dongle. backup(image) gets what was there and has to finish before anything is written.
   async function put(im, { backup, step = () => {} } = {}) {
-    const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now;
+    const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now, woke = false;
     try {
-      step('Copying what’s on it now…'); if (D.kind === 'fiio') await fiio.start(d, k, im.slot);
+      step('Copying what’s on it now…'); if (D.kind === 'fiio') ({ woke } = await fiio.start(d, k, im.slot, true));
       now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}) }; await backup?.(now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
-        step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) return { before: now, tries: t };
+        step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) return { before: now, tries: t, woke };
       }
       throw fault(`The ${name(k)} doesn’t read back the EQ it was given, after three tries.`);
     } catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`, { wrote }); } finally { try { await d.close(); } catch {} }
   }
   async function check(k, slot) { // only reads, and leaves a FiiO on the preset it was playing
     const d = await connect(k), F = DEV[k].kind === 'fiio';
-    try { const was = F ? await fiio.start(d, k, slot) : null, im = await read(d, k, slot); if (F && was !== slot) await set(d, DEV[k], C.slot, [was], 300); return im; }
+    try { const { was, off } = F ? await fiio.start(d, k, slot) : {}, im = await read(d, k, slot); if (F && was !== slot) await set(d, DEV[k], C.slot, [was], 300); return off ? { ...im, off } : im; }
     catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`); } finally { try { await d.close(); } catch {} }
   }
   return Object.assign(api, { ready: () => typeof navigator !== 'undefined' && !!navigator.hid, here, allow, watch, image, same, describe, quiet, put, check, coefficients, crc8 });

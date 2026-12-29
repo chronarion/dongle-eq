@@ -73,7 +73,7 @@ details.menu{position:relative}summary{list-style:none;display:flex;align-items:
 .plug::before{content:'';display:inline-block;width:7px;height:7px;border-radius:9px;background:#6d5f53;margin-right:6px;vertical-align:1px}.plug.yes::before{background:var(--don)}
 .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:8;background:#1e1814;border:1px solid #43362d;border-radius:14px;padding:8px;width:max-content;max-width:calc(100vw - 28px);box-shadow:0 18px 50px #000b}
 .pop>button{display:block;width:100%;text-align:left;border:0;background:none;font-weight:400;border-radius:8px}.pop hr{border:0;border-top:1px solid var(--line);margin:6px 8px}
-#devs{display:grid;grid-template-columns:repeat(3,138px);gap:8px;margin-bottom:6px}#devs button{padding:6px 6px 10px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;line-height:1.25;border-radius:12px}#devs .lit{display:block;height:104px;padding:9px;border-radius:8px;margin-bottom:8px}#devs small{display:block;font-size:13px;font-weight:400;color:var(--mute)}#devs button[aria-pressed=true]{border-color:var(--res)}
+#devs{display:grid;grid-template-columns:repeat(4,126px);gap:8px;margin-bottom:6px}#devs button{padding:6px 6px 10px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;line-height:1.25;border-radius:12px}#devs .lit{display:block;height:104px;padding:9px;border-radius:8px;margin-bottom:8px}#devs small{display:block;font-size:13px;font-weight:400;color:var(--mute)}#devs button[aria-pressed=true]{border-color:var(--res)}
 #dgN{padding:4px 16px 8px;max-width:430px}
 
 #empty{padding:44px 20px;max-width:54ch}#empty h2{margin-bottom:10px}#empty .row{margin-top:16px}
@@ -89,7 +89,7 @@ dialog::backdrop{background:#080605c4}dialog>div{padding:18px;display:grid;gap:1
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#1a120c;border-radius:12px;padding:6px 6px 6px 16px;display:flex;gap:12px;align-items:center;z-index:9;max-width:calc(100vw - 32px);min-height:52px}#toast button{background:none;border-color:#1a120c55}
 @media(max-width:1080px){main{grid-template-columns:290px minmax(0,1fr)}#ctl{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:860px){main,#low{grid-template-columns:minmax(0,1fr)}#hp{display:grid;grid-template-columns:42% 1fr;align-items:center}#tile{height:190px;border-radius:15px 0 0 15px}#g{height:300px}}
-@media(max-width:560px){#dg summary{padding-right:5px}#dg summary .lit{width:84px}#dg summary>span:last-child{display:none}#ctl{grid-template-columns:minmax(0,1fr)}#tile{height:150px}#push{width:100%;margin:0}#go{flex:1}#devs{grid-template-columns:repeat(3,minmax(0,1fr))}#dg .pop{right:-58px;width:calc(100vw - 28px)}#hp{grid-template-columns:36% 1fr}#hpT{padding:10px 12px}#hps{font-size:20px}#bar{gap:14px 24px}td input[type=number]{padding:0 4px}th,td{padding-inline:2px}}
+@media(max-width:560px){#dg summary{padding-right:5px}#dg summary .lit{width:84px}#dg summary>span:last-child{display:none}#ctl{grid-template-columns:minmax(0,1fr)}#tile{height:150px}#push{width:100%;margin:0}#go{flex:1}#devs{grid-template-columns:repeat(2,minmax(0,1fr))}#devs .lit{height:84px}#dg .pop{right:-58px;width:calc(100vw - 28px)}#hp{grid-template-columns:36% 1fr}#hpT{padding:10px 12px}#hps{font-size:20px}#bar{gap:14px 24px}td input[type=number]{padding:0 4px}th,td{padding-inline:2px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <header><div class="in"><h1>Dongle EQ</h1>
@@ -129,7 +129,7 @@ dialog::backdrop{background:#080605c4}dialog>div{padding:18px;display:grid;gap:1
   <section><h2 id="howT"></h2><ol id="how"></ol></section>
  </div>
 </main>
-<footer class="in"><p id="sync" role="status"></p><p>Measurements come from oratory1990, Super Review, Kuulokenurkka, kr0mka, Jaytiss, Hu-Fi and Foxtoldmeso, many of them through the AutoEq project. Your own pair, pads, tips and seal will differ a little, so trust your ears. Photos belong to their makers.</p><p id="credit" hidden>The dongle connection builds on protocol work by devicePEQ (© 2024 Jerome O’Flaherty) and Contour. This isn’t made or endorsed by CrinEar, FiiO or any headphone maker.</p></footer>
+<footer class="in"><p id="sync" role="status"></p><p>Measurements come from oratory1990, Super Review, Kuulokenurkka, kr0mka, Jaytiss, Hu-Fi and Foxtoldmeso, many of them through the AutoEq project. Your own pair, pads, tips and seal will differ a little, so trust your ears. Photos belong to their makers.</p><p id="credit" hidden>The dongle connection builds on protocol work by devicePEQ (© 2024 Jerome O’Flaherty), Contour and dacctl. This isn’t made or endorsed by CrinEar, FiiO or any headphone maker.</p></footer>
 <input type="file" id="impF" accept=".json,application/json" aria-label="Collection file" hidden><input type="file" id="picF" accept="image/*" aria-label="Photo" hidden>
 <dialog id="dlg" aria-labelledby="dT"><div><div class="row" style="justify-content:space-between"><h2 id="dT"></h2><button id="dX">Close</button></div>
  <div class="tabs"><button id="tLib">Search library</button><button id="tOwn">Add my own curve</button></div>
@@ -309,7 +309,7 @@ function how() {
   $('how').innerHTML = (live ? [`Plug in your dongle${fiio ? ' in its USB mode' : ''}, pause your music, and close any other EQ tool or app that uses it.`, 'Press Connect dongle and allow it. The browser insists on asking you once. After that the page spots it by itself, though some dongles have to be allowed again each time they’re plugged in.', 'Click a version, or Flat, and it’s written to the dongle. After changing a setting, press Push changes.',
       'What’s on the dongle is copied first, and the EQ is read back afterwards. Undo push is in the dongle menu at the top.', 'The first time, unplug the dongle, plug it back in and choose Check what’s on it in the dongle menu. That shows it was saved for good.']
     : [...(USB ? ['This browser can’t write to a dongle. Open this page in Chrome or Edge on a computer to push straight from here, or do it this way:'] : []),
-      ...(S.dev === 'btr17' ? [byHand, 'Choose a USER slot, then type in the table and the preamp shown here.', 'Save it there.', 'Don’t push to the BTR17 from Crinacle’s tool for now. It saves with a command that FiiO’s own app uses for a factory reset.']
+      ...(fiio ? [byHand, `${S.dev === 'btr25' ? 'Switch its EQ on and choose' : 'Choose'} a USER slot, then type in the table and the preamp shown here.`, 'Save it there.', ...(S.dev === 'btr17' ? ['Don’t push to the BTR17 from Crinacle’s tool for now. It saves with a command that FiiO’s own app uses for a factory reset.'] : [])]
       : [`Plug the ${d.name} into a computer and open ${link('https://eq.hangout.audio/', 'Crinacle’s EQ tool')} in Chrome or Edge.`, 'Download the EQ file here. In the tool’s equalizer panel, press Import and choose it.',
         `In the Device PEQ section, connect and pick the ${d.name}.`, 'Press Push To Device. The tool works out the preamp itself, and the dongle keeps the EQ after you unplug it.'])]).map(x => `<li>${x}</li>`).join('');
 }
@@ -352,8 +352,8 @@ async function sense() { // follow whatever is plugged in
 async function put1(im, done, vid) {
   const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
   try {
-    await DONGLE.put(im, { step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); delete hold[k]; } }); // a half-written EQ never replaces the good copy
-    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(done, 'good'); if (seen) know(im);
+    const r = await DONGLE.put(im, { step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); delete hold[k]; } }); // a half-written EQ never replaces the good copy
+    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(done + (r.woke ? ' Its EQ was switched off, so I switched it on.' : ''), 'good'); if (seen) know(im);
   } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or choose Undo push in the dongle menu.`) : e; }
 }
 const where = () => EQ.DEVICES[S.dev].name + (DONGLE.DEV[S.dev].slots ? ', ' + $('slot').selectedOptions[0].textContent : '');
@@ -362,9 +362,9 @@ $('go').onclick = () => here.includes(S.dev) ? pushNow() : allow(); $('other').o
 $('undoP').onclick = () => run(() => put1(saved[bk()].prev, `The EQ from before is back on the ${where()}.`));
 $('orig').onclick = () => run(() => put1(saved[bk()].orig, `The original EQ is back on the ${where()}.`));
 $('chk').onclick = () => run(async () => {
-  say('Reading the dongle…'); const im = await DONGLE.check(S.dev, slotOf()), id = which(im), x = DONGLE.describe(im), on = x.fs.filter(f => f.g), v = vers => vers.find(v => v.id === id); hold[bk()] = { im, vid: id }; know(im);
-  const dots = vals(cur) ? ' It’s the dotted line on the graph.' + (seen.odd ? ' It also has a type of filter I can’t draw.' : '') : '';
-  if (id && id !== 'flat') return say(`“${named(v(vers()))}” is on the ${where()}.${dots}`, 'good');
+  say('Reading the dongle…'); const im = await DONGLE.check(S.dev, slotOf()), id = which(im), x = DONGLE.describe(im), on = x.fs.filter(f => f.g), v = vers => vers.find(v => v.id === id); off = im.off ? ' Its EQ is switched off, so you won’t hear this until you click a version.' : ''; if (im.off) delete hold[bk()]; else hold[bk()] = { im, vid: id }; know(im);
+  const dots = (vals(cur) ? ' It’s the dotted line on the graph.' + (seen.odd ? ' It also has a type of filter I can’t draw.' : '') : '') + off;
+  if (id && id !== 'flat') return say(`“${named(v(vers()))}” is on the ${where()}.${dots}`, off ? '' : 'good');
   say(!on.length && x.pre ? `The ${where()} is flat, with a ${db(x.pre)} dB preamp.${dots}` : on.length || x.pre ? `The ${where()} holds an EQ that isn’t one of these versions.${dots}` : `The ${where()} has no EQ on it. It’s flat.${dots}`);
   if (on.length) { $('on').textContent = `Preamp ${x.pre} dB\n` + on.map(f => `${{ PK: 'Peak', LS: 'Low shelf', HS: 'High shelf' }[f.type] || 'Other'}  ${f.f} Hz  ${sg(f.g)} dB  Q ${f.q.toFixed(2)}`).join('\n'); $('on').hidden = false; }
 });
