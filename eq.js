@@ -112,6 +112,21 @@ const EQ = (() => {
     while (preamp(fs, d) < -cap) fs = fs.map(f => f.g > 0 ? { ...f, g: Math.floor(f.g * 9) / 10 } : f); // a last little overshoot
     return fs;
   }
+  // Filling the narrow dip near 9 kHz is one more peak on top of a finished EQ, so moving it changes nothing else.
+  const bump = (f, g) => ({ type: 'PK', f, g, q: 5 });
+  function dip(left) { // where that peak fits best. left: what the EQ falls short by at each grid point
+    const w = left.map((x, i) => GRID[i] >= 6000 && GRID[i] <= 13000 ? Math.max(0, x) : 0); let best = Infinity, o = { f: 9000, g: 0 };
+    for (let f = 6500; f <= 12000; f += 100) {
+      const u = sum([bump(f, 4)]); let a = 0, b = 0, c = 0; w.forEach((x, i) => { a += u[i] * x; b += u[i] * u[i]; });
+      const g = Math.min(8, Math.round(8 * a / b) / 2), v = sum([bump(f, g)]); w.forEach((x, i) => { c += (x - v[i]) ** 2; }); if (g && c < best) { best = c; o = { f, g }; }
+    }
+    return o;
+  }
+  function fill(fs, d, cap, { f, g }) { // as much of it as the preamp limit leaves room for
+    const c = curve(fs, d), over = g => { const b = sum([bump(f, g)]); return Math.max(...c.map((x, i) => x + b[i])) > cap + .05; }; g = Math.min(g, d.max);
+    while (g > 0 && over(g)) g = Math.round(g * 10 - 1) / 10;
+    return g > 0 ? [...fs, bump(f, g)].sort((a, b) => a.f - b.f) : fs;
+  }
   const miss = (err, top) => { let s = 0, n = 0; GRID.forEach((f, i) => { if (f <= top) { s += Math.abs(err[i]); n++; } }); return s / n; };
   const text = (fs, d) => [`Preamp: ${preamp(fs, d).toFixed(1)} dB`, ...fs.map((f, i) =>
     `Filter ${i + 1}: ${f.off ? 'OFF' : 'ON'} ${{ PK: 'PK', LS: 'LSC', HS: 'HSC' }[f.type]} Fc ${f.f} Hz Gain ${f.g.toFixed(1)} dB Q ${f.q.toFixed(2)}`)].join('\r\n') + '\r\n';
@@ -129,6 +144,6 @@ const EQ = (() => {
     const v = GRID.map((_, i) => all.reduce((s, a) => s + a[i], 0) / all.length), m = v.filter((_, i) => GRID[i] >= 400 && GRID[i] <= 2500);
     const mid = m.reduce((a, b) => a + b) / m.length; return v.map(x => Math.round((x - mid) * 10));
   }
-  return { GRID, DEVICES, BUTTER, response, curve, fit, fitWithin, preamp, miss, text, parse };
+  return { GRID, DEVICES, BUTTER, response, curve, fit, fitWithin, dip, fill, preamp, miss, text, parse };
 })();
 if (typeof module !== 'undefined') module.exports = EQ;

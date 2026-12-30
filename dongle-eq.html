@@ -47,7 +47,7 @@ main{display:grid;gap:16px;grid-template-columns:330px minmax(0,1fr);align-items
 .pick{display:grid;grid-template-columns:1fr 40px 56px;align-items:center;width:100%;height:52px;padding:8px 12px;border:0;background:none;text-align:left;border-radius:12px;font-weight:400}
 .pick b,.pick small{line-height:1.35;white-space:nowrap}.pick small,.pick b span{display:block;overflow:hidden;text-overflow:ellipsis}.pick b{display:flex;align-items:center;gap:8px;font-weight:500;font-size:16px}.pick small{font-size:13px;color:var(--mute)}#nm{min-height:30px;height:30px;padding:0 8px;margin-left:-9px;width:calc(100% + 9px);border-radius:7px}.pick i{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
 .sw{display:flex;align-items:center;gap:10px;margin:0;padding:0 12px 6px;height:32px;white-space:nowrap;cursor:pointer;color:var(--ink);font-weight:400}
-#autoW{border-top:1px solid var(--line);margin-top:10px;padding:12px 0 0 13px;height:auto;white-space:normal}.sw input{appearance:none;flex:none;width:36px;height:21px;margin:0;border-radius:20px;background:#4a3c32;position:relative;cursor:pointer;transition:background .15s}.sw input::after{content:'';position:absolute;left:3px;top:3px;width:15px;height:15px;border-radius:50%;background:var(--ink);transition:left .15s}.sw input:checked{background:#a8602f}.sw input:checked::after{left:18px}
+#fillW{grid-column:1/-1;padding:0;height:auto;white-space:normal}#fillW small{font-size:14px;color:var(--mute);margin-left:4px}#dipA{width:100%;margin-top:12px}#dot{cursor:grab}.grab,.grab #dot{cursor:grabbing}.grab{user-select:none}#autoW{border-top:1px solid var(--line);margin-top:10px;padding:12px 0 0 13px;height:auto;white-space:normal}.sw input{appearance:none;flex:none;width:36px;height:21px;margin:0;border-radius:20px;background:#4a3c32;position:relative;cursor:pointer;transition:background .15s}.sw input::after{content:'';position:absolute;left:3px;top:3px;width:15px;height:15px;border-radius:50%;background:var(--ink);transition:left .15s}.sw input:checked{background:#a8602f}.sw input:checked::after{left:18px}
 
 #graph{padding:16px 18px 18px}
 #key{display:flex;gap:4px 20px;font-size:14px;color:var(--mute);margin-bottom:8px;min-height:28px;align-items:center}#key>span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}#key>span>span{overflow:hidden;text-overflow:ellipsis}#key i{flex:none;width:22px;border-top:2.5px solid}#key button{min-height:28px;padding:0 8px;font-size:13px}
@@ -123,7 +123,11 @@ dialog::backdrop{background:#080605c4}dialog>div{padding:18px;display:grid;gap:1
    <div><div class="sl"><label for="bass">Bass</label><output id="bassO"></output></div><input type="range" id="bass" min="-6" max="6" step="0.5" value="0"></div>
    <div><div class="sl"><label for="treb">Treble</label><output id="trebO"></output></div><input type="range" id="treb" min="-6" max="6" step="0.5" value="0"></div>
    <div><label for="top">Correct up to</label><select id="top"><option value="6000">6 kHz</option><option value="8000">8 kHz</option><option value="10000" selected>10 kHz</option><option value="16000">16 kHz</option></select></div>
-   <p class="note" id="capN" hidden></p><p class="note" id="warn" hidden></p>
+   <label class="sw" id="fillW"><input type="checkbox" id="fill"><span>Fill the treble dip <small id="fillN"></small></span></label>
+   <div class="dip" hidden><div class="sl"><label for="dipF">Dip at</label><output id="dipFO"></output></div><input type="range" id="dipF" min="6000" max="14000" step="100"></div>
+   <div class="dip" hidden><div class="sl"><label for="dipG">Fill by</label><output id="dipGO"></output></div><input type="range" id="dipG" min="0" max="10" step="0.5"></div>
+   <div class="dip" hidden><button id="dipA">Back to the measured dip</button></div>
+   <p class="note" id="dipN" hidden></p><p class="note" id="capN" hidden></p><p class="note" id="warn" hidden></p>
   </section>
  </div>
  <div id="low" hidden>
@@ -258,6 +262,21 @@ const EQ = (() => {
     while (preamp(fs, d) < -cap) fs = fs.map(f => f.g > 0 ? { ...f, g: Math.floor(f.g * 9) / 10 } : f); // a last little overshoot
     return fs;
   }
+  // Filling the narrow dip near 9 kHz is one more peak on top of a finished EQ, so moving it changes nothing else.
+  const bump = (f, g) => ({ type: 'PK', f, g, q: 5 });
+  function dip(left) { // where that peak fits best. left: what the EQ falls short by at each grid point
+    const w = left.map((x, i) => GRID[i] >= 6000 && GRID[i] <= 13000 ? Math.max(0, x) : 0); let best = Infinity, o = { f: 9000, g: 0 };
+    for (let f = 6500; f <= 12000; f += 100) {
+      const u = sum([bump(f, 4)]); let a = 0, b = 0, c = 0; w.forEach((x, i) => { a += u[i] * x; b += u[i] * u[i]; });
+      const g = Math.min(8, Math.round(8 * a / b) / 2), v = sum([bump(f, g)]); w.forEach((x, i) => { c += (x - v[i]) ** 2; }); if (g && c < best) { best = c; o = { f, g }; }
+    }
+    return o;
+  }
+  function fill(fs, d, cap, { f, g }) { // as much of it as the preamp limit leaves room for
+    const c = curve(fs, d), over = g => { const b = sum([bump(f, g)]); return Math.max(...c.map((x, i) => x + b[i])) > cap + .05; }; g = Math.min(g, d.max);
+    while (g > 0 && over(g)) g = Math.round(g * 10 - 1) / 10;
+    return g > 0 ? [...fs, bump(f, g)].sort((a, b) => a.f - b.f) : fs;
+  }
   const miss = (err, top) => { let s = 0, n = 0; GRID.forEach((f, i) => { if (f <= top) { s += Math.abs(err[i]); n++; } }); return s / n; };
   const text = (fs, d) => [`Preamp: ${preamp(fs, d).toFixed(1)} dB`, ...fs.map((f, i) =>
     `Filter ${i + 1}: ${f.off ? 'OFF' : 'ON'} ${{ PK: 'PK', LS: 'LSC', HS: 'HSC' }[f.type]} Fc ${f.f} Hz Gain ${f.g.toFixed(1)} dB Q ${f.q.toFixed(2)}`)].join('\r\n') + '\r\n';
@@ -275,7 +294,7 @@ const EQ = (() => {
     const v = GRID.map((_, i) => all.reduce((s, a) => s + a[i], 0) / all.length), m = v.filter((_, i) => GRID[i] >= 400 && GRID[i] <= 2500);
     const mid = m.reduce((a, b) => a + b) / m.length; return v.map(x => Math.round((x - mid) * 10));
   }
-  return { GRID, DEVICES, BUTTER, response, curve, fit, fitWithin, preamp, miss, text, parse };
+  return { GRID, DEVICES, BUTTER, response, curve, fit, fitWithin, dip, fill, preamp, miss, text, parse };
 })();
 if (typeof module !== 'undefined') module.exports = EQ;
 
@@ -3038,7 +3057,7 @@ const FIRST = { o: ['Harman over-ear 2018', 'IEF Neutral 2023', 'oratory1990 Opt
 const first = () => FIRST[cur.form].filter(n => target('s:' + n, cur.form)).map((n, i) => ({ id: `d${i || ''}-${(cur.id || 'ex').slice(0, 60)}`, kind: 'ver', hp: cur.id || 'ex', form: cur.form, t: 's:' + n, bass: 0, treb: 0, top: 10000, cap: LIMIT, at: Date.now() + i }));
 function vers() {
   const l = cur.id ? items.filter(x => x.kind === 'ver' && x.hp === cur.id) : ex; if (l.length && (!cur.id || cur.def)) return l;
-  const plain = v => !v.name && !v.bass && !v.treb && !v.ed && v.top === 10000, old = l.map(v => v.id[0] === 'd' && plain(v) && v.cap === 99 ? { ...v, cap: LIMIT } : v), add = first().filter(n => !l.some(v => v.t === n.t && plain(v))).map(n => l.some(v => v.id === n.id) ? { ...n, id: nid() } : n), all = [...old, ...add].sort(order); // def: this one has been given its first presets, so a deleted one stays deleted
+  const plain = v => !v.name && !v.bass && !v.treb && !v.fill && !v.ed && v.top === 10000, old = l.map(v => v.id[0] === 'd' && plain(v) && v.cap === 99 ? { ...v, cap: LIMIT } : v), add = first().filter(n => !l.some(v => v.t === n.t && plain(v))).map(n => l.some(v => v.id === n.id) ? { ...n, id: nid() } : n), all = [...old, ...add].sort(order); // def: this one has been given its first presets, so a deleted one stays deleted
   if (!cur.id) ex = all; else if (ready) { all.forEach(v => { if (!l.includes(v)) put(v); }); put(cur = { ...cur, def: 1 }); } return all;
 }
 const store = (v, slow) => { if (cur.id) put(v, slow); else ex = [...ex.filter(x => x.id !== v.id), v].sort(order); };
@@ -3048,17 +3067,21 @@ function setV(p) { // changes the preset you're on, and saves it
   store(v, true); keep();
 }
 const aim = v => target(v.t || '', cur.form) || target(cur.form === 'o' ? 's:Harman over-ear 2018' : 's:Harman in-ear 2019', cur.form);
-const memo = new Map();
-function calc(v) { // the filters for a preset, and how close they get
-  const d = EQ.DEVICES[S.dev], h = vals(cur), t = aim(v), own = v.ed?.[S.dev], key = [S.dev, v.bass, v.treb, v.top, v.cap, JSON.stringify(own || 0), t.v.join(), h.join()].join('|'); if (memo.has(key)) return memo.get(key);
-  const H = h.map(x => x / 10), T = t.v.map(x => x / 10), tw = new Float64Array(120); EQ.response({ type: 'LS', f: 105, g: v.bass, q: EQ.BUTTER }, tw); EQ.response({ type: 'HS', f: 5000, g: v.treb, q: EQ.BUTTER }, tw);
-  const err = T.map((x, i) => x + tw[i] - H[i]), fs = own ? own.map(f => ({ ...f })) : EQ.fitWithin(err, d, v.top, Math.min(v.cap, d.room || 99)), c = EQ.curve(fs, d), top = Math.min(v.top, 10000), off = T.map((x, i) => x - H[i]); // bass and treble change what the EQ aims for, never the target itself
-  const r = { H, T, err, fs, c, top, now: EQ.miss(off, top), miss: EQ.miss(off.map((e, i) => e - c[i]), top), pre: EQ.preamp(fs, d) }; if (memo.size > 60) memo.clear(); memo.set(key, r); return r;
+const memo = new Map(), fits = new Map(), dipOf = v => typeof v.fill === 'object' ? v.fill : null; // fill: 1 follows the measured dip, { f, g } is where it was moved to
+function fitFor(v, d, err, cap, key) { // the EQ before its dip is filled, the preamp it would take with no limit, and where the dip is
+  if (fits.has(key)) return fits.get(key); const b = v.fill ? { ...d, bands: d.bands - 1 } : d, full = EQ.fit(err, b, v.top), c = EQ.curve(full, d);
+  const r = { fs: cap < 99 ? EQ.fitWithin(err, b, v.top, cap) : full, full: EQ.preamp(full, d), dip: v.fill ? EQ.dip(err.map((x, i) => x - c[i])) : null }; if (fits.size > 60) fits.clear(); fits.set(key, r); return r;
 }
-const db = x => sg(x).replace('.0', ''), minus = n => n ? '−' + n : '0';
+function calc(v) { // the filters for a preset, and how close they get
+  const d = EQ.DEVICES[S.dev], h = vals(cur), t = aim(v), own = v.ed?.[S.dev], cap = Math.min(v.cap, d.room || 99), k = [S.dev, v.bass, v.treb, v.top, cap, !!v.fill, t.v.join(), h.join()].join('|'), key = JSON.stringify([own, v.fill]) + k; if (memo.has(key)) return memo.get(key);
+  const H = h.map(x => x / 10), T = t.v.map(x => x / 10), tw = new Float64Array(120); EQ.response({ type: 'LS', f: 105, g: v.bass, q: EQ.BUTTER }, tw); EQ.response({ type: 'HS', f: 5000, g: v.treb, q: EQ.BUTTER }, tw);
+  const err = T.map((x, i) => x + tw[i] - H[i]), b = fitFor(v, d, err, cap, k), dip = v.fill ? dipOf(v) || b.dip : null, fs = own ? own.map(f => ({ ...f })) : dip ? EQ.fill(b.fs, d, cap, dip) : b.fs, c = EQ.curve(fs, d), top = Math.min(v.top, 10000), off = T.map((x, i) => x - H[i]); // bass and treble change what the EQ aims for, never the target itself
+  const r = { H, T, err, fs, c, top, now: EQ.miss(off, top), miss: EQ.miss(off.map((e, i) => e - c[i]), top), pre: EQ.preamp(fs, d), full: b.full, dip, got: own || !dip ? null : fs.length > b.fs.length ? fs.find(f => !b.fs.includes(f)).g : 0 }; if (memo.size > 60) memo.clear(); memo.set(key, r); return r;
+}
+const khz = f => (f / 1000).toFixed(1) + ' kHz', db = x => sg(x).replace('.0', ''), minus = n => n ? '−' + n : '0';
 const MAKER = /^(Sennheiser|Focal|HIFIMAN|Audeze|AKG|Beyerdynamic|Apple|Moondrop|Meze|Truthear|ThieAudio|64 Audio|Etymotic|Sony|Bose|Dan Clark Audio|ZMF|Final|Grado|Audio-Technica|FiiO|Shure|Campfire Audio)\s+(?=\S)/i;
 const short = v => { if (v.name) return v.name; const t = aim(v); return /^h:/.test(t.ref || '') || t.own ? 'Like ' + bare(t.n).replace(MAKER, '') : t.n.replace(/ (over|in)-ear (?=\d)/, ' ').replace('oratory1990 Opt', 'Opt').replace('Neutral 2023', 'Neutral'); };
-const taste = v => [v.bass && `bass ${db(v.bass)}`, v.treb && `treble ${db(v.treb)}`].filter(Boolean), named = v => [short(v), ...(v.name ? [] : taste(v))].join(', ');
+const taste = v => [v.bass && `bass ${db(v.bass)}`, v.treb && `treble ${db(v.treb)}`, v.fill && (dipOf(v) ? `${db(v.fill.g)} at ${khz(v.fill.f)}` : 'dip filled')].filter(Boolean), named = v => [short(v), ...(v.name ? [] : taste(v))].join(', ');
 const about = v => { const o = [...(v.name ? [bare(aim(v).n)] : []), ...taste(v), ...(v.cap === LIMIT ? [] : [v.cap < 99 ? `limit ${minus(v.cap)}` : 'no limit']), ...(v.ed?.[S.dev] ? ['edited'] : [])].join(', '); return o ? o[0].toUpperCase() + o.slice(1) : bare(aim(v).n); };
 function list() {
   if (naming && $('nm')) return; const on = S.flat ? 'flat' : ver().id, h = USB && live && here.includes(S.dev) ? hold[bk()] : null, seen = {}, busyAt = document.activeElement?.dataset?.v, l = vers(), one = l.length < 2;
@@ -3068,7 +3091,7 @@ function list() {
   $('list').innerHTML = l.map(v => { const r = calc(v), n = short(v), k = n + '|' + about(v), m = seen[k] = (seen[k] || 0) + 1; return `<li class="v ${on === v.id ? 'on' : ''}">${naming === v.id && on === v.id ? `<form class="pick" data-v="${esc(v.id)}">${cells(`<input type="text" id="nm" maxlength="60" aria-label="Name of this preset" value="${esc(named(v))}">`, v.id, about(v), r.miss, r.pre)}</form>` : row(v.id, m > 1 ? `${n} (${m})` : n, about(v), r.miss, r.pre, named(v))}</li>`; }).join('')
     + `<li class="v ${on === 'flat' ? 'on' : ''}">${row('flat', 'Flat', 'No EQ', ref.now, S.even ? ref.pre : 0)}<label class="sw"><input type="checkbox" id="even" ${S.even ? 'checked' : ''}>Same volume as the EQ</label></li>`;
   $('onL').textContent = h?.vid ? 'On the ' + EQ.DEVICES[S.dev].name : ''; $('ren').disabled = S.flat; $('del').disabled = S.flat || one;
-  if (busyAt) [...$('list').querySelectorAll('.pick')].find(b => b.dataset.v === busyAt)?.focus();
+  if (busyAt) [...$('list').querySelectorAll('.pick')].find(b => b.dataset.v === busyAt)?.focus({ preventScroll: true });
   if (naming) { $('nm').focus(); $('nm').select(); }
 }
 function pick(id) { naming = null; S.flat = id === 'flat'; if (!S.flat) S.sel[cur.id || 'ex'] = id; keep(); show(); if (S.auto) pushNow(); }
@@ -3083,7 +3106,7 @@ const rename = () => { if (!naming || !$('nm')) return; const t = $('nm').value.
 $('list').addEventListener('submit', e => { e.preventDefault(); rename(); });
 $('list').addEventListener('focusout', e => { if (e.target.id === 'nm') setTimeout(rename); });
 $('list').addEventListener('keydown', e => { if (e.target.id === 'nm' && e.key === 'Escape') { e.target.value = named(ver()); rename(); } });
-$('list').onchange = e => { if (e.target.id !== 'even') return; S.even = e.target.checked; keep(); work(); $('even').focus(); if (S.flat && S.auto) pushNow(); };
+$('list').onchange = e => { if (e.target.id !== 'even') return; S.even = e.target.checked; keep(); work(); $('even').focus({ preventScroll: true }); if (S.flat && S.auto) pushNow(); };
 $('auto').onchange = e => { S.auto = e.target.checked; keep(); };
 $('newV').onclick = () => { const { name, ...v } = ver(), n = { ...v, id: nid(), at: Date.now() }; store(ver()); store(n); S.sel[cur.id || 'ex'] = n.id; S.flat = false; keep(); show(); $('tgt').focus({ preventScroll: true }); };
 
@@ -3100,7 +3123,7 @@ function show() {
   $('variant').innerHTML = vs.map(x => `<option value="${esc(x.n + '|' + x.s)}" ${x.n === cur.lib.n && x.s === cur.lib.s ? 'selected' : ''}>${esc((x.n.match(/\((.*)\)/) || [])[1] || 'Standard')}, ${esc(x.s)}</option>`).join('');
   $('devs').innerHTML = Object.entries(EQ.DEVICES).map(([k, d]) => `<button data-d="${k}" aria-pressed="${k === S.dev}"><span class="lit dev ${d.maker === 'FiiO' ? 'tall' : ''}"><img src="${pic(k)}" alt=""></span><b>${d.name}</b><small class="plug"></small></button>`).join('');
   $('dgP').src = pic(S.dev); $('dgT').textContent = EQ.DEVICES[S.dev].name; $('dgP').parentNode.className = 'lit dev' + (EQ.DEVICES[S.dev].maker === 'FiiO' ? ' tall' : '');
-  if (v) { targets(); const x = ver(); $('bass').value = x.bass; $('treb').value = x.treb; $('top').value = x.top; $('cap').value = x.cap; if (!$('cap').value) { setV({ cap: LIMIT }); $('cap').value = LIMIT; } work(); } else pushUI();
+  if (v) { targets(); const x = ver(); $('bass').value = x.bass; $('treb').value = x.treb; $('top').value = x.top; $('fill').checked = !!x.fill; $('cap').value = x.cap; if (!$('cap').value) { setV({ cap: LIMIT }); $('cap').value = LIMIT; } work(); } else pushUI();
 }
 function targets() {
   const f = cur.form, opt = (k, n) => `<option value="${esc(k)}">${esc(n)}</option>`, grp = (l, o) => o.length ? `<optgroup label="${l}">${o.join('')}</optgroup>` : '';
@@ -3125,10 +3148,13 @@ function rows() {
 function after(v, r) {
   const d = EQ.DEVICES[S.dev], own = v.bass || v.treb, p = S.flat ? (S.even ? r.pre : 0) : r.pre, big = (x, u = 'dB') => `${x}<small>${u}</small>`, fill = (id, x) => { const a = 50 + x / 12 * 100; $(id).style.setProperty('--a', Math.min(50, a) + '%'); $(id).style.setProperty('--b', Math.max(50, a) + '%'); };
   $('refit').hidden = !edited; $('kt').textContent = tgt.n; $('keN').textContent = named(v); $('ke').style.visibility = S.flat ? 'hidden' : ''; $('bassO').textContent = v.bass ? db(v.bass) + ' dB' : '0'; $('trebO').textContent = v.treb ? db(v.treb) + ' dB' : '0'; fill('bass', v.bass); fill('treb', v.treb);
+  for (const x of document.querySelectorAll('.dip')) x.hidden = !r.dip; $('fillN').textContent = r.dip ? 'Drag the dot on the graph, or use the sliders.' : 'Can sound sharp. Where it falls depends on your ears.';
+  if (r.dip) { $('dipF').value = r.dip.f; $('dipG').value = r.dip.g; $('dipFO').textContent = khz(r.dip.f); $('dipGO').textContent = r.dip.g ? db(r.dip.g) + ' dB' : '0'; $('dipA').disabled = !dipOf(v); $('dipF').style.setProperty('--b', '50%'); $('dipG').style.setProperty('--a', '0%'); $('dipG').style.setProperty('--b', r.dip.g * 10 + '%'); }
   $('n0').innerHTML = big(r.now.toFixed(1)); $('n1').innerHTML = big((S.flat ? r.now : r.miss).toFixed(1)); $('n1L').textContent = S.flat ? 'flat' : 'with EQ'; $('n1L').title = !S.flat && own ? 'Your bass and treble count as a miss' : ''; $('n2').innerHTML = big(db(p));
-  const cap = Math.min(v.cap, d.room || 99), full = cap < 99 ? EQ.preamp(EQ.fit(r.err, d, v.top), d) : 0, left = r.err.map((e, i) => e - r.c[i]); let far = 0; if (full < -cap) left.forEach((x, i) => { if (G[i] <= r.top && x > (far ? left[far] : 0)) far = i; });
+  const cap = Math.min(v.cap, d.room || 99), full = r.full, left = r.err.map((e, i) => e - r.c[i]); let far = 0; if (full < -cap) left.forEach((x, i) => { if (G[i] <= r.top && x > (far ? left[far] : 0)) far = i; });
   const note = (id, t) => { $(id).textContent = t; $(id).hidden = !t; };
-  note('capN', S.flat ? '' : r.pre < -cap ? `Your edits need ${db(r.pre)} dB, past ${cap < v.cap ? `what the ${d.name} has, ${minus(cap)} dB` : `your limit of ${minus(cap)} dB`}.` : full < -cap && !edited ? `${cap < v.cap ? `The ${d.name}’s preamp stops at ${minus(cap)} dB.` : `The limit saves ${r.pre - full} dB of volume.`} The biggest boosts stop up to ${left[far].toFixed(1)} dB short, near ${G[far] < 1000 ? Math.round(G[far] / 5) * 5 + ' Hz' : (G[far] / 1000).toFixed(1) + ' kHz'}.` : '');
+  note('capN', S.flat ? '' : r.pre < -cap ? `Your edits need ${db(r.pre)} dB, past ${cap < v.cap ? `what the ${d.name} has, ${minus(cap)} dB` : `your limit of ${minus(cap)} dB`}.` : full < -cap && !edited ? `${cap < v.cap ? `The ${d.name}’s preamp stops at ${minus(cap)} dB.` : `The limit saves ${r.pre - full} dB of volume.`} The biggest boosts stop up to ${left[far].toFixed(1)} dB short, near ${G[far] < 1000 ? Math.round(G[far] / 5) * 5 + ' Hz' : khz(G[far])}.` : '');
+  note('dipN', !S.flat && r.dip && r.got !== null && r.got < Math.min(r.dip.g, d.max) - .05 ? `${cap < v.cap ? `The ${d.name}’s preamp` : 'Your preamp limit'} leaves room for ${r.got ? `only ${db(r.got)} dB of the fill` : 'none of the fill'} there.` : '');
   const a = cur.lib?.s, b = tgt.s, odd = [a, b].find(s => OTHER_RIG.includes(s)); // the same source on both sides needs no note
   note('warn', a && a !== b && odd ? 'Measured on a different type of rig from the target, so it’s less certain above 5 kHz.' : '');
   how(); list(); pushUI(); draw(S.flat ? H : H.map((x, i) => x + r.c[i])); keep();
@@ -3206,6 +3232,7 @@ let R = null, seen = null;
 const know = im => { const x = DONGLE.describe(im), ok = f => f.type !== '?' && f.f > 0 && f.q > 0; seen = { k: bk(), n: where(), fs: x.fs.filter(f => f.g && ok(f)), odd: x.fs.some(f => f.type === '?') }; draw(); };
 const held = () => { if (!live || !H || seen?.k !== bk()) return null; const c = EQ.curve(seen.fs, EQ.DEVICES[S.dev]); return H.map((x, i) => x + c[i]); };
 $('kdX').onclick = () => { seen = null; draw(); };
+let grab = null, pxdB = 1; // grab: the dot being dragged, and where it started
 const X = (f, w) => 34 + (w - 44) * Math.log(f / 20) / Math.log(1000), svg = $('g');
 function draw(r) {
   if (r) R = r; const w = svg.clientWidth, h = svg.clientHeight; if (!R || !w) return;
@@ -3217,10 +3244,19 @@ function draw(r) {
   for (const [f, l] of [[20, '20'], [50, '50'], [100, '100'], [200, '200'], [500, '500'], [1000, '1k'], [2000, '2k'], [5000, '5k'], [10000, '10k'], [20000, '20k Hz']]) if ((w > 480 || ![50, 500, 5000].includes(f)) && (w > 620 || f < 20000)) a.push(`<line x1="${X(f, w)}" x2="${X(f, w)}" y1="10" y2="${h - 26}" stroke="var(--line)" opacity=".45"/><text x="${X(f, w)}" y="${h - 8}" text-anchor="${f === 20000 ? 'end' : 'middle'}">${l}</text>`);
   if (w - 10 - x0 > 92) a.push(`<text x="${x0 + 6}" y="26">not corrected</text>`);
   a.push(`<path d="${path(H)}" fill="none" stroke="var(--raw)" stroke-width="${S.flat ? 2.75 : 1.75}"/>${S.flat ? '' : `<path d="${path(R)}" fill="none" stroke="var(--res)" stroke-width="10" stroke-linejoin="round" opacity=".13" class="glow"/><path d="${path(R)}" fill="none" stroke="var(--res)" stroke-width="2.75" stroke-linejoin="round"/>`}<path d="${path(T)}" fill="none" stroke="var(--tgt)" stroke-width="1.75" stroke-dasharray="6 5"/>${D ? `<path d="${path(D)}" fill="none" stroke="var(--don)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="0.1 7"/>` : ''}<line id="cx" y1="10" y2="${h - 26}" stroke="var(--ink)" visibility="hidden"/>`);
+  const p = S.flat ? null : calc(ver()).dip; pxdB = (h - 36) / (hi - lo);
+  if (p) { const n = 12 * Math.log2(p.f / 20), i = Math.floor(n), y = R[i] + (R[i + 1] - R[i]) * (n - i); a.push(`<g id="dot"><circle cx="${X(p.f, w)}" cy="${Y(y)}" r="22" fill="#0000"/><circle cx="${X(p.f, w)}" cy="${Y(y)}" r="8" fill="var(--ink)" stroke="var(--res)" stroke-width="4"/></g>`); }
   svg.innerHTML = a.join('');
 }
 const ro = new ResizeObserver(() => draw()); ro.observe(svg);
+svg.onpointerdown = e => { if (e.button || !e.target.closest('#dot')) return; e.preventDefault(); const p = calc(ver()).dip; grab = { x: e.clientX - X(p.f, svg.clientWidth), y: e.clientY, g: p.g, px: pxdB }; svg.setPointerCapture(e.pointerId); svg.classList.add('grab'); $('tip').hidden = true; };
+svg.addEventListener('touchstart', e => { if (e.target.closest('#dot')) e.preventDefault(); }, { passive: false }); // or the page scrolls instead
+svg.onpointerup = svg.onpointercancel = () => { grab = null; svg.classList.remove('grab'); };
 svg.onpointermove = e => {
+  if (grab) {
+    const f = 20 * 1000 ** ((e.clientX - grab.x - 34) / (svg.clientWidth - 44)), n = { f: Math.max(6000, Math.min(14000, Math.round(f / 100) * 100)), g: Math.max(0, Math.min(10, Math.round((grab.g + (grab.y - e.clientY) / grab.px) * 2) / 2)) }, p = calc(ver()).dip;
+    if (n.f !== p.f || n.g !== p.g) moveDip(n); return;
+  }
   if (!R) return; const w = svg.clientWidth, x = e.clientX - svg.getBoundingClientRect().left, i = Math.max(0, Math.min(119, Math.round(119 * (x - 34) / (X(G[119], w) - 34)))), px = X(G[i], w), t = $('tip'), c = $('cx');
   c.setAttribute('x1', px); c.setAttribute('x2', px); c.setAttribute('visibility', 'visible');
   t.innerHTML = `<b>${G[i] < 1000 ? Math.round(G[i]) + ' Hz' : (G[i] / 1000).toFixed(1) + ' kHz'}</b><br>As measured ${sg(H[i])} dB<br>Target ${sg(T[i])} dB${S.flat ? '' : `<br>With EQ ${sg(R[i])} dB`}${(D => D ? `<br>On the device ${sg(D[i])} dB` : '')(held())}`; t.hidden = false;
@@ -3237,6 +3273,9 @@ $('hps').onchange = e => { const id = e.target.value; if (id === '+') { e.target
 $('devs').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.d !== S.dev) { S.dev = b.dataset.d; keep(); if (live) pushUI(true); show(); } };
 $('tgt').onchange = e => { if (e.target.value === '+') { e.target.value = ver().t; return open('target'); } setV({ t: e.target.value, ed: undefined }); targets(); work(); };
 $('variant').onchange = e => { const [n, s] = e.target.value.split('|'); put({ ...items.find(x => x.id === cur.id), lib: { n, s } }); setV({ ed: undefined }); show(); };
+const moveDip = p => { const o = calc(ver()).dip; setV({ fill: { f: o.f, g: o.g, ...p }, ed: undefined }); work(); };
+$('dipF').oninput = e => moveDip({ f: +e.target.value }); $('dipG').oninput = e => moveDip({ g: +e.target.value }); $('dipA').onclick = () => { setV({ fill: 1, ed: undefined }); work(); $('dipF').focus(); };
+$('fill').onchange = e => { setV({ fill: e.target.checked ? 1 : undefined, ed: undefined }); work(); };
 for (const k of ['bass', 'treb', 'top', 'cap']) $(k).oninput = e => { setV({ [k]: +e.target.value, ed: undefined }); work(); };
 $('star').onclick = () => {
   if (tgt.fav) { const x = tgt.fav; if (x.ref) for (const v of items.filter(v => v.kind === 'ver' && v.t === 'f:' + x.id)) put({ ...v, t: x.ref }); del(x.id); toast(`${x.name} removed from favourites`, () => put(x)); }
@@ -3254,7 +3293,7 @@ const blob = { save: async ({ filename, data }) => { const a = document.createEl
 $('exp').onclick = async () => { try { await dl.save({ filename: 'my headphones.json', data: JSON.stringify({ app: 'dongle-eq', items }, null, 1) }); } catch { toast('The export didn’t go through.'); } };
 $('imp').onclick = () => $('impF').click();
 const okV = x => /^[\w-]{1,64}$/.test(x.hp) && typeof x.t === 'string' && x.t.length < 320 && ['bass', 'treb', 'top', 'cap'].every(k => Number.isFinite(x[k]));
-const cleanV = x => { const v = { id: x.id, kind: 'ver', hp: x.hp, form: x.form, t: x.t, bass: x.bass, treb: x.treb, top: x.top, cap: x.cap, at: +x.at || 0 }; if (typeof x.name === 'string' && x.name) v.name = x.name.slice(0, 60); for (const k in EQ.DEVICES) if (Array.isArray(x.ed?.[k]) && x.ed[k].length <= EQ.DEVICES[k].bands && x.ed[k].every(f => ['PK', 'LS', 'HS'].includes(f?.type) && [f.f, f.g, f.q].every(Number.isFinite))) (v.ed ||= {})[k] = x.ed[k].map(({ type, f, g, q }) => ({ type, f, g, q })); return v; };
+const cleanV = x => { const v = { id: x.id, kind: 'ver', hp: x.hp, form: x.form, t: x.t, bass: x.bass, treb: x.treb, top: x.top, cap: x.cap, at: +x.at || 0 }; if (x.fill) v.fill = x.fill.f >= 6000 && x.fill.f <= 14000 && x.fill.g >= 0 && x.fill.g <= 10 ? { f: +x.fill.f, g: +x.fill.g } : 1; if (typeof x.name === 'string' && x.name) v.name = x.name.slice(0, 60); for (const k in EQ.DEVICES) if (Array.isArray(x.ed?.[k]) && x.ed[k].length <= EQ.DEVICES[k].bands && x.ed[k].every(f => ['PK', 'LS', 'HS'].includes(f?.type) && [f.f, f.g, f.q].every(Number.isFinite))) (v.ed ||= {})[k] = x.ed[k].map(({ type, f, g, q }) => ({ type, f, g, q })); return v; };
 $('impF').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; const str = (x, n) => typeof x === 'string' && x.length > 0 && x.length <= n;
   try {
