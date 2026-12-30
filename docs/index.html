@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Dongle EQ</title>
-<meta name="claude:search" content="A headphone EQ maker for USB DAC dongles. Pick a headphone from a saved collection, keep several EQ versions of it, such as Harman, more bass or another headphone's sound, and click between them and flat to compare. It works out the parametric EQ filters for the chosen dongle and draws the before and after curves. Near-black page with walnut and copper, a photo of the headphone and dongle, and one large frequency response graph. Also known as an AutoEQ tool, PEQ generator or squiglink-style graph tool.">
+<meta name="claude:search" content="A headphone EQ maker for USB DAC dongles. Pick a headphone from a saved collection, keep several EQ presets of it, such as Harman, more bass or another headphone's sound, and click between them and flat to compare. It works out the parametric EQ filters for the chosen dongle and draws the before and after curves. Near-black page with walnut and copper, a photo of the headphone and dongle, and one large frequency response graph. Also known as an AutoEQ tool, PEQ generator or squiglink-style graph tool.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d1511'/%3E%3Cg transform='translate(3.2 3) scale(.8)'%3E%3Cpath d='M7.5 16.5C7.5 9.5 11.3 4 16 4s8.5 5.5 8.5 12.5' fill='none' stroke='%23d5834b' stroke-width='2.6'/%3E%3Crect x='5' y='22.5' width='5' height='6.5' rx='1.3' fill='%23a8998a'/%3E%3Crect x='3.5' y='15' width='8' height='9.5' rx='2.4' fill='%23f4ece1'/%3E%3Cpath d='M22.9 15h3.2a2.4 2.4 0 0 1 2.4 2.4v9.2a2.4 2.4 0 0 1-2.4 2.4H25.8v-4.2a1.3 1.3 0 0 0-2.6 0v4.2H22.9a2.4 2.4 0 0 1-2.4-2.4v-9.2a2.4 2.4 0 0 1 2.4-2.4z' fill='%23f4ece1'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gilda+Display&family=Figtree:wght@400;500;600&display=swap">
@@ -47,7 +47,7 @@ main{display:grid;gap:16px;grid-template-columns:330px minmax(0,1fr);align-items
 .pick{display:grid;grid-template-columns:1fr 40px 56px;align-items:center;width:100%;height:52px;padding:8px 12px;border:0;background:none;text-align:left;border-radius:12px;font-weight:400}
 .pick b,.pick small{line-height:1.35;white-space:nowrap}.pick small,.pick b span{display:block;overflow:hidden;text-overflow:ellipsis}.pick b{display:flex;align-items:center;gap:8px;font-weight:500;font-size:16px}.pick small{font-size:13px;color:var(--mute)}#nm{min-height:30px;height:30px;padding:0 8px;margin-left:-9px;width:calc(100% + 9px);border-radius:7px}.pick i{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
 .sw{display:flex;align-items:center;gap:10px;margin:0;padding:0 12px 6px;height:32px;white-space:nowrap;cursor:pointer;color:var(--ink);font-weight:400}
-.sw input{appearance:none;flex:none;width:36px;height:21px;margin:0;border-radius:20px;background:#4a3c32;position:relative;cursor:pointer;transition:background .15s}.sw input::after{content:'';position:absolute;left:3px;top:3px;width:15px;height:15px;border-radius:50%;background:var(--ink);transition:left .15s}.sw input:checked{background:#a8602f}.sw input:checked::after{left:18px}
+#autoW{border-top:1px solid var(--line);margin-top:10px;padding:12px 0 0 13px;height:auto;white-space:normal}.sw input{appearance:none;flex:none;width:36px;height:21px;margin:0;border-radius:20px;background:#4a3c32;position:relative;cursor:pointer;transition:background .15s}.sw input::after{content:'';position:absolute;left:3px;top:3px;width:15px;height:15px;border-radius:50%;background:var(--ink);transition:left .15s}.sw input:checked{background:#a8602f}.sw input:checked::after{left:18px}
 
 #graph{padding:16px 18px 18px}
 #key{display:flex;gap:4px 20px;font-size:14px;color:var(--mute);margin-bottom:8px;min-height:28px;align-items:center}#key>span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}#key>span>span{overflow:hidden;text-overflow:ellipsis}#key i{flex:none;width:22px;border-top:2.5px solid}#key button{min-height:28px;padding:0 8px;font-size:13px}
@@ -104,8 +104,8 @@ dialog::backdrop{background:#080605c4}dialog>div{padding:18px;display:grid;gap:1
    <div id="hpT"><select id="hps" aria-label="My headphones"><option>Loading measurements…</option></select><p class="note" id="from"></p></div>
  <details class="menu" id="dg"><summary><span class="lit dev"><img id="dgP" alt=""></span><span><b id="dgT"></b><small class="plug" id="dgS"></small></span></summary>
   <div class="pop"><div id="devs" role="group" aria-label="Device"></div><p class="note" id="dgN" hidden></p><button id="other" hidden>Connect another device</button><button id="chk" hidden>Check what’s on it</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore what was on it first</button></div></details></section>
-  <section id="vers" aria-label="Versions" hidden><div class="vh"><h2>Versions</h2><button id="ren" aria-label="Rename this version" title="Rename"><svg viewBox="0 0 20 20"><path d="M4 16l.8-3.4L13.300 4.100a1.500 1.500 0 012.100 0l.5.5a1.500 1.500 0 010 2.100L7.400 15.200z"/></svg></button><button id="del" aria-label="Delete this version" title="Delete"><svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.500 6l.7 10h7.600l.7-10"/></svg></button><button id="newV" title="Copy this version and change it">+ New</button></div>
-   <div class="head"><span id="onL"></span><span>Miss</span><span>Preamp</span></div><ul id="list"></ul></section>
+  <section id="vers" aria-label="Presets" hidden><div class="vh"><h2>Presets</h2><button id="ren" aria-label="Rename this preset" title="Rename"><svg viewBox="0 0 20 20"><path d="M4 16l.8-3.4L13.300 4.100a1.500 1.500 0 012.100 0l.5.5a1.500 1.500 0 010 2.100L7.400 15.200z"/></svg></button><button id="del" aria-label="Delete this preset" title="Delete"><svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.500 6l.7 10h7.600l.7-10"/></svg></button><button id="newV" title="Copy this preset and change it">+ New</button></div>
+   <div class="head"><span id="onL"></span><span>Miss</span><span>Preamp</span></div><ul id="list"></ul><label class="sw" id="autoW" hidden><input type="checkbox" id="auto">Auto-push when changing preset</label></section>
  </div>
  <div id="right">
   <section id="empty" hidden><h2>No measurement for this one yet</h2><p id="why"></p><div class="row"><button class="main" id="giveCurve">Add its curve</button><button id="findCurve">Search the library</button></div></section>
@@ -116,7 +116,7 @@ dialog::backdrop{background:#080605c4}dialog>div{padding:18px;display:grid;gap:1
     <div id="push" hidden><div id="slotW"><select id="slot" aria-label="Save it in"></select></div><button class="main" id="go"></button></div></div>
    <div id="msg"><p class="note" id="pst" role="status"></p><pre id="on" hidden></pre><button id="det" hidden>Copy details</button></div>
   </section>
-  <section id="ctl" hidden aria-label="Settings for this version">
+  <section id="ctl" hidden aria-label="Settings for this preset">
    <div><label for="tgt">Target</label><div class="row" style="flex-wrap:nowrap"><select id="tgt"></select><button id="star" aria-label="Save target as favourite" aria-pressed="false">☆</button></div></div>
    <div id="vw"><label for="variant">Measurement</label><select id="variant"></select></div>
    <div><label for="cap">Limit preamp to</label><select id="cap"><option value="99">No limit</option><option value="10">−10 dB</option><option value="8">−8 dB</option><option value="6" selected>−6 dB</option><option value="4">−4 dB</option><option value="2">−2 dB</option><option value="0">0 dB, cuts only</option></select></div>
@@ -382,7 +382,7 @@ const DONGLE = (() => {
      Saving is 0x19, as in FiiO's own app. Never send 0x21 here: FiiO's app calls that one RESET_TO_FACTORY.
      0x1A is the EQ switch. Never write it to a BTR17: a working one reads 0 there and FiiO's app leaves it alone.
      A BTR25 has a real switch, tested on one, and nothing is heard while it's off. */
-  const GET = 0xBB, SET = 0xAA, C = { band: 0x15, slot: 0x16, gain: 0x17, count: 0x18, save: 0x19, sw: 0x1A }, WHAT = { 0x1A: 'its EQ switch', 0x15: 'a band', 0x16: 'its preset', 0x17: 'its preamp', 0x18: 'its number of bands' };
+  const GET = 0xBB, SET = 0xAA, C = { band: 0x15, slot: 0x16, gain: 0x17, count: 0x18, save: 0x19, sw: 0x1A }, WHAT = { 0x1A: 'its EQ switch', 0x15: 'a band', 0x16: 'its slot', 0x17: 'its preamp', 0x18: 'its number of bands' };
   const crc8 = a => { let c = 0; for (const x of a) { c ^= x; for (let i = 0; i < 8; i++) c = c & 1 ? c >> 1 ^ 0x8C : c >> 1; } return c; };
   let seq = 0;
   const frame = (D, head, cmd, data = []) => { const n = D.crc ? seq = (seq + 1) & 65535 : 0, a = [head, head === GET ? 0x0B : 0x0A, hi(n), lo(n), cmd, data.length, ...data]; return [...a, D.crc ? crc8(a) : 0, 0xEE]; };
@@ -401,7 +401,7 @@ const DONGLE = (() => {
       const n = (await get(d, D, C.count))[6]; if (n !== EQS.DEVICES[k].bands) throw fault(`The ${name(k)} says it has ${n} bands and this expects ${EQS.DEVICES[k].bands}. Nothing was changed.`);
       let off = !!D.sw && !(await get(d, D, C.sw))[6]; const woke = off && wake;
       if (woke) { await set(d, D, C.sw, [1], 300); if (!(await get(d, D, C.sw))[6]) throw fault(`The ${name(k)}’s EQ is switched off and didn’t switch on. Nothing was changed.`); off = false; }
-      const was = (await get(d, D, C.slot))[6]; if (was !== slot && off) throw fault(`The ${name(k)}’s EQ is switched off, so only the slot it’s on can be checked. Click a version to switch the EQ on.`); // FiiO's app won't change slot while it's off
+      const was = (await get(d, D, C.slot))[6]; if (was !== slot && off) throw fault(`The ${name(k)}’s EQ is switched off, so only the slot it’s on can be checked. Push a preset to switch the EQ on.`); // FiiO's app won't change slot while it's off
       if (was !== slot) await fiio.go(d, k, slot); return { was, off, woke };
     },
     async go(d, k, slot) { const D = DEV[k]; await set(d, D, C.slot, [slot], D.move); if ((await get(d, D, C.slot))[6] !== slot) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); },
@@ -2969,7 +2969,7 @@ const FORM = { o: 'Over-ear', i: 'In-ear' }, POP = {
   o: ['Sennheiser HD 600', 'Sennheiser HD 650', 'Sennheiser HD 800 S', 'Focal Utopia 2022', 'Focal Clear Mg', 'HIFIMAN Arya Organic', 'HIFIMAN Edition XS', 'HIFIMAN Susvara', 'Audeze LCD-X (2021)', 'AKG K371', 'Beyerdynamic DT 1990 (balanced earpads)', 'Apple AirPods Max'],
   i: ['Moondrop Blessing 3', 'Moondrop Variations', 'Moondrop x Crinacle DUSK', '7Hz x Crinacle Zero 2', 'Truthear Hexa', 'ThieAudio Monarch MKIII', 'Sennheiser IE 600', 'Sennheiser IE 900', '64 Audio U12t (m15 Apex module)', 'Etymotic ER4SR', 'Apple AirPods Pro'] };
 let LIB = [], STD = [], items = [], fs = [], edited = false, cur = null, tgt = null, undo = null, adding = 'hp', fixing = null, dl = null, more = false, naming = null, toastT;
-const S = { hp: null, dev: 'micro', sel: {}, flat: false, even: true };
+const S = { hp: null, dev: 'micro', sel: {}, flat: false, even: true, auto: true };
 const keep = () => { try { localStorage.setItem('dongle-eq', JSON.stringify(S)); } catch {} };
 try { Object.assign(S, JSON.parse(localStorage.getItem('dongle-eq')) || {}); } catch {}
 if (!EQ.DEVICES[S.dev]) S.dev = 'micro';
@@ -3032,24 +3032,24 @@ $('picF').onchange = async e => {
   } catch { toast('That photo couldn’t be saved. Try a smaller one, as a JPEG or PNG.'); picture(); }
 };
 
-/* ---- versions: each headphone keeps several EQs to flip between ---- */
-let ex = []; // versions of the example headphone, which isn't saved
+/* ---- presets: each headphone keeps several EQs to flip between ---- */
+let ex = []; // presets of the example headphone, which isn't saved
 const FIRST = { o: ['Harman over-ear 2018', 'IEF Neutral 2023', 'oratory1990 Optimum HiFi'], i: ['Harman in-ear 2019', 'IEF Neutral 2023', 'oratory1990 Optimum HiFi'] }, LIMIT = 6; // what every headphone starts with
 const first = () => FIRST[cur.form].filter(n => target('s:' + n, cur.form)).map((n, i) => ({ id: `d${i || ''}-${(cur.id || 'ex').slice(0, 60)}`, kind: 'ver', hp: cur.id || 'ex', form: cur.form, t: 's:' + n, bass: 0, treb: 0, top: 10000, cap: LIMIT, at: Date.now() + i }));
 function vers() {
   const l = cur.id ? items.filter(x => x.kind === 'ver' && x.hp === cur.id) : ex; if (l.length && (!cur.id || cur.def)) return l;
-  const plain = v => !v.name && !v.bass && !v.treb && !v.ed && v.top === 10000, old = l.map(v => v.id[0] === 'd' && plain(v) && v.cap === 99 ? { ...v, cap: LIMIT } : v), add = first().filter(n => !l.some(v => v.t === n.t && plain(v))).map(n => l.some(v => v.id === n.id) ? { ...n, id: nid() } : n), all = [...old, ...add].sort(order); // def: this one has been given its first versions, so a deleted one stays deleted
+  const plain = v => !v.name && !v.bass && !v.treb && !v.ed && v.top === 10000, old = l.map(v => v.id[0] === 'd' && plain(v) && v.cap === 99 ? { ...v, cap: LIMIT } : v), add = first().filter(n => !l.some(v => v.t === n.t && plain(v))).map(n => l.some(v => v.id === n.id) ? { ...n, id: nid() } : n), all = [...old, ...add].sort(order); // def: this one has been given its first presets, so a deleted one stays deleted
   if (!cur.id) ex = all; else if (ready) { all.forEach(v => { if (!l.includes(v)) put(v); }); put(cur = { ...cur, def: 1 }); } return all;
 }
 const store = (v, slow) => { if (cur.id) put(v, slow); else ex = [...ex.filter(x => x.id !== v.id), v].sort(order); };
 const ver = () => { const l = vers(); return l.find(v => v.id === S.sel[cur.id || 'ex']) || l[0]; };
-function setV(p) { // changes the version you're on, and saves it
+function setV(p) { // changes the preset you're on, and saves it
   const v = { ...ver(), ...p }; for (const k in v) if (v[k] === undefined) delete v[k]; S.sel[cur.id || 'ex'] = v.id; S.flat = false;
   store(v, true); keep();
 }
 const aim = v => target(v.t || '', cur.form) || target(cur.form === 'o' ? 's:Harman over-ear 2018' : 's:Harman in-ear 2019', cur.form);
 const memo = new Map();
-function calc(v) { // the filters for a version, and how close they get
+function calc(v) { // the filters for a preset, and how close they get
   const d = EQ.DEVICES[S.dev], h = vals(cur), t = aim(v), own = v.ed?.[S.dev], key = [S.dev, v.bass, v.treb, v.top, v.cap, JSON.stringify(own || 0), t.v.join(), h.join()].join('|'); if (memo.has(key)) return memo.get(key);
   const H = h.map(x => x / 10), T = t.v.map(x => x / 10), tw = new Float64Array(120); EQ.response({ type: 'LS', f: 105, g: v.bass, q: EQ.BUTTER }, tw); EQ.response({ type: 'HS', f: 5000, g: v.treb, q: EQ.BUTTER }, tw);
   const err = T.map((x, i) => x + tw[i] - H[i]), fs = own ? own.map(f => ({ ...f })) : EQ.fitWithin(err, d, v.top, Math.min(v.cap, d.room || 99)), c = EQ.curve(fs, d), top = Math.min(v.top, 10000), off = T.map((x, i) => x - H[i]); // bass and treble change what the EQ aims for, never the target itself
@@ -3065,13 +3065,13 @@ function list() {
   const cells = (top, id, s, miss, pre) => `<span><b>${top}${h?.vid === id ? '<em class="at" role="img" aria-label="on the device"></em>' : ''}</b><small>${esc(s)}</small></span><i>${miss.toFixed(1)}</i><i>${db(pre)}</i>`;
   const row = (id, n, s, miss, pre, full = n) => `<button class="pick" data-v="${esc(id)}" data-n="${esc(full)}" title="${esc(full)}" aria-pressed="${on === id}">${cells(`<span>${esc(n)}</span>`, id, s, miss, pre)}</button>`;
   const ref = calc(ver());
-  $('list').innerHTML = l.map(v => { const r = calc(v), n = short(v), k = n + '|' + about(v), m = seen[k] = (seen[k] || 0) + 1; return `<li class="v ${on === v.id ? 'on' : ''}">${naming === v.id && on === v.id ? `<form class="pick" data-v="${esc(v.id)}">${cells(`<input type="text" id="nm" maxlength="60" aria-label="Name of this version" value="${esc(named(v))}">`, v.id, about(v), r.miss, r.pre)}</form>` : row(v.id, m > 1 ? `${n} (${m})` : n, about(v), r.miss, r.pre, named(v))}</li>`; }).join('')
+  $('list').innerHTML = l.map(v => { const r = calc(v), n = short(v), k = n + '|' + about(v), m = seen[k] = (seen[k] || 0) + 1; return `<li class="v ${on === v.id ? 'on' : ''}">${naming === v.id && on === v.id ? `<form class="pick" data-v="${esc(v.id)}">${cells(`<input type="text" id="nm" maxlength="60" aria-label="Name of this preset" value="${esc(named(v))}">`, v.id, about(v), r.miss, r.pre)}</form>` : row(v.id, m > 1 ? `${n} (${m})` : n, about(v), r.miss, r.pre, named(v))}</li>`; }).join('')
     + `<li class="v ${on === 'flat' ? 'on' : ''}">${row('flat', 'Flat', 'No EQ', ref.now, S.even ? ref.pre : 0)}<label class="sw"><input type="checkbox" id="even" ${S.even ? 'checked' : ''}>Same volume as the EQ</label></li>`;
   $('onL').textContent = h?.vid ? 'On the ' + EQ.DEVICES[S.dev].name : ''; $('ren').disabled = S.flat; $('del').disabled = S.flat || one;
   if (busyAt) [...$('list').querySelectorAll('.pick')].find(b => b.dataset.v === busyAt)?.focus();
   if (naming) { $('nm').focus(); $('nm').select(); }
 }
-function pick(id) { naming = null; S.flat = id === 'flat'; if (!S.flat) S.sel[cur.id || 'ex'] = id; keep(); show(); pushNow(true); }
+function pick(id) { naming = null; S.flat = id === 'flat'; if (!S.flat) S.sel[cur.id || 'ex'] = id; keep(); show(); if (S.auto) pushNow(); }
 $('list').onclick = e => {
   const b = e.target.closest('button'); if (b?.dataset.v) pick(b.dataset.v);
 };
@@ -3083,7 +3083,8 @@ const rename = () => { if (!naming || !$('nm')) return; const t = $('nm').value.
 $('list').addEventListener('submit', e => { e.preventDefault(); rename(); });
 $('list').addEventListener('focusout', e => { if (e.target.id === 'nm') setTimeout(rename); });
 $('list').addEventListener('keydown', e => { if (e.target.id === 'nm' && e.key === 'Escape') { e.target.value = named(ver()); rename(); } });
-$('list').onchange = e => { if (e.target.id !== 'even') return; S.even = e.target.checked; keep(); work(); $('even').focus(); if (S.flat) pushNow(true); };
+$('list').onchange = e => { if (e.target.id !== 'even') return; S.even = e.target.checked; keep(); work(); $('even').focus(); if (S.flat && S.auto) pushNow(); };
+$('auto').onchange = e => { S.auto = e.target.checked; keep(); };
 $('newV').onclick = () => { const { name, ...v } = ver(), n = { ...v, id: nid(), at: Date.now() }; store(ver()); store(n); S.sel[cur.id || 'ex'] = n.id; S.flat = false; keep(); show(); $('tgt').focus({ preventScroll: true }); };
 
 /* ---- drawing ---- */
@@ -3136,7 +3137,7 @@ const USB = typeof DONGLE !== 'undefined', live = USB && DONGLE.ready(); // the 
 function how() {
   const d = EQ.DEVICES[S.dev], link = (u, t) => `<a href="${u}">${t}</a>`, fiio = d.maker === 'FiiO', top = d.maker === 'Topping', byHand = `Open ${link('https://fiiocontrol.fiio.com/', 'FiiO Control')} in Chrome or Edge with the ${d.name} plugged in, and connect.`;
   $('howT').textContent = live ? 'How pushing works' : `Load it onto the ${d.name}`;
-  $('how').innerHTML = (live ? [`Plug in your device${fiio ? ' in its USB mode' : top ? ' and wake it' : ''}, pause your music, and close any other EQ tool or app that uses it.`, 'Press Connect device and allow it. The browser insists on asking you once. After that the page spots it by itself, though some have to be allowed again each time they’re plugged in.', 'Click a version, or Flat, and it’s written to the device. After changing a setting, press Push changes.',
+  $('how').innerHTML = (live ? [`Plug in your device${fiio ? ' in its USB mode' : top ? ' and wake it' : ''}, pause your music, and close any other EQ tool or app that uses it.`, 'Press Connect device and allow it. The browser insists on asking you once. After that the page spots it by itself, though some have to be allowed again each time they’re plugged in.', 'Click a preset, or Flat, and it’s written to the device. After changing a setting, press Push changes. To write only when you press the button, turn off Auto-push when changing preset, under the list.',
       'What’s on the device is copied first, and the EQ is read back afterwards. Undo push is in the device menu, under your headphones.', 'The first time, unplug the device, plug it back in and choose Check what’s on it in its menu. That shows it was saved for good.']
     : [...(USB ? ['This browser can’t write to a device. Open this page in Chrome or Edge on a computer to push straight from here, or do it this way:'] : []),
       ...(fiio ? [byHand, `${S.dev === 'btr25' ? 'Switch its EQ on and choose' : 'Choose'} a USER slot, then type in the table and the preamp shown here.`, 'Save it there.', ...(S.dev === 'btr17' ? ['Don’t push to the BTR17 from Crinacle’s tool for now. It saves with a command that FiiO’s own app uses for a factory reset.'] : [])]
@@ -3153,7 +3154,7 @@ function pushUI(clear) {
   const d = EQ.DEVICES[S.dev], on = here.includes(S.dev), v = vals(cur); $('dgS').textContent = !live ? `${d.bands} bands` : on ? 'Plugged in' : 'Not connected'; $('dgS').className = live ? 'plug' + (on ? ' yes' : '') : '';
   for (const x of $('devs').children) { const y = here.includes(x.dataset.d), s = x.querySelector('.plug'); x.disabled = busy; s.hidden = !y; s.textContent = 'Plugged in'; s.classList.toggle('yes', y); }
   $('dgN').hidden = live; $('dgN').textContent = USB ? 'To write to a device, open this page in Chrome or Edge on a computer.' : 'This copy is for planning. The web version writes to the device.';
-  document.body.classList.toggle('plan', !live); $('push').hidden = !live; if (!live) return; const sl = DONGLE.DEV[S.dev].slots, b = saved[bk()], h = hold[bk()];
+  document.body.classList.toggle('plan', !live); $('push').hidden = $('autoW').hidden = !live; if (!live) return; $('auto').checked = S.auto; const sl = DONGLE.DEV[S.dev].slots, b = saved[bk()], h = hold[bk()];
   $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${x.name}</option>`).join(''); if (sl) $('slot').value = slotOf();
   let same = false; if (on && v && h) try { same = DONGLE.same(h.im, image()); } catch {}
   $('go').textContent = !on ? here.length ? `Connect ${d.name}` : 'Connect device' : same ? 'Push again' : h && v && h.vid === (S.flat ? 'flat' : ver().id) ? 'Push changes' : `Push to ${d.name}`; $('go').className = same ? '' : 'main'; $('go').disabled = busy || (on && !v);
@@ -3169,7 +3170,7 @@ const flat = () => { // takes the EQ off, and only that: never a factory reset
 const image = () => !S.flat ? eqOf(ver()) : S.even ? DONGLE.quiet(flat(), eqOf(ver())) : flat(); // flat takes the page's preamp, not the one already in that slot
 const which = im => { if (!vals(cur)) return null; if (DONGLE.describe(im).fs.every(f => !f.g)) return 'flat'; return vers().find(v => { try { return DONGLE.same(im, eqOf(v)); } catch { return false; } })?.id || null; };
 async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.length = 0; pushUI(); try { await job(); } catch (e) { again = false; say(e.message, 'err'); $('det').hidden = false; } busy = false; if (vals(cur)) list(); if (again) { again = false; return pushNow(); } await sense(); }
-function pushNow(quiet) { // clicking a version while the last one is still being written sends the newest click when it's done
+function pushNow() { // clicking a preset while the last one is still being written sends the newest click when it's done
   if (!live || !here.includes(S.dev) || !vals(cur)) return; if (busy) { again = true; return; }
   const n = named(ver()), p = calc(ver()).pre; return run(() => put1(image(), !S.flat ? `“${n}” is on the ${where()}.` : S.even && p ? `The ${where()} is flat, at the same volume as “${n}” (${db(p)} dB).` : `The ${where()} is flat, at full volume.`, S.flat ? 'flat' : ver().id));
 }
@@ -3193,10 +3194,10 @@ $('go').onclick = () => here.includes(S.dev) ? pushNow() : allow(); $('other').o
 $('undoP').onclick = () => run(() => put1(saved[bk()].prev, `The EQ from before is back on the ${where()}.`));
 $('orig').onclick = () => run(() => put1(saved[bk()].orig, `The original EQ is back on the ${where()}.`));
 $('chk').onclick = () => run(async () => {
-  say('Reading the device…'); const im = await DONGLE.check(S.dev, slotOf()), id = which(im), x = DONGLE.describe(im), on = x.fs.filter(f => f.g), v = vers => vers.find(v => v.id === id); off = im.off ? ' Its EQ is switched off, so you won’t hear this until you click a version.' : ''; if (im.off) delete hold[bk()]; else hold[bk()] = { im, vid: id }; know(im);
+  say('Reading the device…'); const im = await DONGLE.check(S.dev, slotOf()), id = which(im), x = DONGLE.describe(im), on = x.fs.filter(f => f.g), v = vers => vers.find(v => v.id === id); off = im.off ? ' Its EQ is switched off, so you won’t hear this until you push a preset.' : ''; if (im.off) delete hold[bk()]; else hold[bk()] = { im, vid: id }; know(im);
   const dots = (vals(cur) ? ' It’s the dotted line on the graph.' + (seen.odd ? ' It also has a type of filter I can’t draw.' : '') + (x.split ? ' Its left and right sides differ, and this is the left.' : '') : '') + off;
   if (id && id !== 'flat') return say(`“${named(v(vers()))}” is on the ${where()}.${dots}`, off ? '' : 'good');
-  say(!on.length && x.pre ? `The ${where()} is flat, with a ${db(x.pre)} dB preamp.${dots}` : on.length || x.pre ? `The ${where()} holds an EQ that isn’t one of these versions.${dots}` : `The ${where()} has no EQ on it. It’s flat.${dots}`);
+  say(!on.length && x.pre ? `The ${where()} is flat, with a ${db(x.pre)} dB preamp.${dots}` : on.length || x.pre ? `The ${where()} holds an EQ that isn’t one of these presets.${dots}` : `The ${where()} has no EQ on it. It’s flat.${dots}`);
   if (on.length) { $('on').textContent = `Preamp ${x.pre} dB\n` + on.map(f => `${{ PK: 'Peak', LS: 'Low shelf', HS: 'High shelf' }[f.type] || 'Other'}  ${f.f} Hz  ${sg(f.g)} dB  Q ${f.q.toFixed(2)}`).join('\n'); $('on').hidden = false; }
 });
 $('slot').onchange = e => { S.slot = { ...S.slot, [S.dev]: +e.target.value }; keep(); pushUI(true); if (vals(cur)) list(); };

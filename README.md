@@ -12,11 +12,11 @@ Or download `dongle-eq.html` and open that instead. It is the same app in one fi
 
 1. Plug in the dongle and press **Connect device**. The browser asks you to allow it, and the page works out which one it is.
 2. Pick your headphones, then a target. Bass, treble and a preamp limit are yours to set. **Limit preamp to** keeps more volume by holding back the biggest boosts.
-3. Click a version in the list to put it on the dongle.
+3. Click a preset in the list to put it on the dongle.
 
-Each headphone keeps its own list of versions. It starts with Harman 2018, IEF Neutral and Optimum HiFi, each limited to a −6 dB preamp. In-ears start with Harman in-ear 2019 and IEF Neutral, because Optimum HiFi is an over-ear target. **New** copies the one you're on so you can change it. Click between them, and **Flat**, to compare. After changing a setting, press **Push changes**.
+Each headphone keeps its own list of presets. It starts with Harman 2018, IEF Neutral and Optimum HiFi, each limited to a −6 dB preamp. In-ears start with Harman in-ear 2019 and IEF Neutral, because Optimum HiFi is an over-ear target. **New** copies the one you're on so you can change it. Click between them, and **Flat**, to compare. After changing a setting, press **Push changes**. To look around without writing anything, turn off **Auto-push when changing preset** under the list, and use the push button instead.
 
-**Same volume as the EQ** keeps the version's preamp while flat, so you compare the sound and not the loudness. Turn it off for completely flat. The Protocol Max plays 5 dB quieter by itself while any band boosts, so Flat leaves one narrow boost at 20 kHz, too high to hear, to hold it there.
+**Same volume as the EQ** keeps the preset's preamp while flat, so you compare the sound and not the loudness. Turn it off for completely flat. The Protocol Max plays 5 dB quieter by itself while any band boosts, so Flat leaves one narrow boost at 20 kHz, too high to hear, to hold it there.
 
 Your collection is saved in that browser only. Use Export and Import in the "…" menu to move it.
 

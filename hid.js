@@ -101,7 +101,7 @@ const DONGLE = (() => {
      Saving is 0x19, as in FiiO's own app. Never send 0x21 here: FiiO's app calls that one RESET_TO_FACTORY.
      0x1A is the EQ switch. Never write it to a BTR17: a working one reads 0 there and FiiO's app leaves it alone.
      A BTR25 has a real switch, tested on one, and nothing is heard while it's off. */
-  const GET = 0xBB, SET = 0xAA, C = { band: 0x15, slot: 0x16, gain: 0x17, count: 0x18, save: 0x19, sw: 0x1A }, WHAT = { 0x1A: 'its EQ switch', 0x15: 'a band', 0x16: 'its preset', 0x17: 'its preamp', 0x18: 'its number of bands' };
+  const GET = 0xBB, SET = 0xAA, C = { band: 0x15, slot: 0x16, gain: 0x17, count: 0x18, save: 0x19, sw: 0x1A }, WHAT = { 0x1A: 'its EQ switch', 0x15: 'a band', 0x16: 'its slot', 0x17: 'its preamp', 0x18: 'its number of bands' };
   const crc8 = a => { let c = 0; for (const x of a) { c ^= x; for (let i = 0; i < 8; i++) c = c & 1 ? c >> 1 ^ 0x8C : c >> 1; } return c; };
   let seq = 0;
   const frame = (D, head, cmd, data = []) => { const n = D.crc ? seq = (seq + 1) & 65535 : 0, a = [head, head === GET ? 0x0B : 0x0A, hi(n), lo(n), cmd, data.length, ...data]; return [...a, D.crc ? crc8(a) : 0, 0xEE]; };
@@ -120,7 +120,7 @@ const DONGLE = (() => {
       const n = (await get(d, D, C.count))[6]; if (n !== EQS.DEVICES[k].bands) throw fault(`The ${name(k)} says it has ${n} bands and this expects ${EQS.DEVICES[k].bands}. Nothing was changed.`);
       let off = !!D.sw && !(await get(d, D, C.sw))[6]; const woke = off && wake;
       if (woke) { await set(d, D, C.sw, [1], 300); if (!(await get(d, D, C.sw))[6]) throw fault(`The ${name(k)}’s EQ is switched off and didn’t switch on. Nothing was changed.`); off = false; }
-      const was = (await get(d, D, C.slot))[6]; if (was !== slot && off) throw fault(`The ${name(k)}’s EQ is switched off, so only the slot it’s on can be checked. Click a version to switch the EQ on.`); // FiiO's app won't change slot while it's off
+      const was = (await get(d, D, C.slot))[6]; if (was !== slot && off) throw fault(`The ${name(k)}’s EQ is switched off, so only the slot it’s on can be checked. Push a preset to switch the EQ on.`); // FiiO's app won't change slot while it's off
       if (was !== slot) await fiio.go(d, k, slot); return { was, off, woke };
     },
     async go(d, k, slot) { const D = DEV[k]; await set(d, D, C.slot, [slot], D.move); if ((await get(d, D, C.slot))[6] !== slot) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); },
