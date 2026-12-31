@@ -46,6 +46,7 @@ function mockHID(opt = {}) {
     }
   }
   // A DX9 Discrete as dacctl's notes describe it. Anything outside the few commands it should get is an error.
+  const V38 = [[[1, 0x1101, 1], [1, 0x1201, 0x101], [1, 0x1202, 0x38], [1, 0x1203, 0x54507370], [1, 0x1204, 0x81], [1, 0x1107, 44100], [1, 0x1206, 0]], [[1, 0x1201, 0x101], [1, 0x1203, 0x54507370], [1, 0x1204, 0x81], [1, 0x1112, 0], [1, 0x1116, 0], [1, 0x1204, 0xC1]]]; // what a real DX9 Discrete on V0.38 sent: no settings, however often it's asked
   class DX9 extends Dev {
     constructor(name) {
       super(0x152A, 0x8750, name, 0); this.collections = [{ usagePage: 12, inputReports: [{ reportId: 0 }], outputReports: [] }, { usagePage: 1, usage: 0, inputReports: [{ reportId: 0 }], outputReports: [{ reportId: 0 }] }]; const o = opt.dx9 || {}; this.o = o; this.cur = o.cur ?? 0; this.on1 = o.on !== false; this.awake = !o.standby; this.t = 0; this.q = []; this.lost = o.lose || 0; this.torn = o.torn || 0; this.picks = [];
@@ -61,8 +62,8 @@ function mockHID(opt = {}) {
     }
     on(b) {
       if (b.length !== 16 || b[0] !== 0x22 || b[1] !== 0x33 || b[3] !== 1 || b[4] !== 1 || b[11] || b[12] || b[13] !== 0x66 || b[14] !== 0x77 || b[15]) throw Error('bad frame ' + b); const cmd = b[5] << 8 | b[6], v = (b[7] << 24 | b[8] << 16 | b[9] << 8 | b[10]) >>> 0, F = this.flash[this.cur]; if (opt.mute) return;
-      if (b[2] === 0x10) { if (cmd !== 0x710C || v) throw Error('forbidden read ' + cmd.toString(16)); return this.settings(); } if (b[2] !== 0x20) throw Error('bad type');
-      if (cmd === 0x1101 && v === 2) { this.hello = true; if (this.o.dump) { this.settings(); this.configs(); } return this.say(1, 1, 0x7102, 61); } if (!this.hello) throw Error('no session'); if (cmd === 0x1120 && v === 1) return this.awake && this.configs(); if (cmd === 0x7134 && v === 1) return;
+      if (b[2] === 0x10) { if (cmd !== 0x710C || v) throw Error('forbidden read ' + cmd.toString(16)); return this.o.v38 ? 0 : this.settings(); } if (b[2] !== 0x20) throw Error('bad type');
+      if (cmd === 0x1101 && v === 2) { this.hello = true; if (this.o.v38) return V38[0].forEach(f => this.say(1, ...f)); if (this.o.dump) { this.settings(); this.configs(); } return this.say(1, 1, 0x7102, 61); } if (!this.hello) throw Error('no session'); if (cmd === 0x1120 && v === 1) { if (this.awake) this.configs(); if (this.o.v38) V38[1].forEach(f => this.say(1, ...f)); return; } if (cmd === 0x7134 && v === 1) return;
       if (!this.awake) throw Error('written to in standby'); if (cmd === 0x110E) { if (!this.flash[v]) throw Error('no such EQ'); this.picks.push(v); if (!opt.stuck) this.cur = v; return; } if (cmd === 0x7132 && v === 1) { if (!this.o.deaf) this.on1 = true; return; }
       const ch = (cmd & 255) > 5 ? 1 : 0, band = (cmd >> 8 & 15) - 1, p = (cmd & 255) - 1; if (this.lost && cmd >> 12 === 9 && cmd === 0x9103) { this.lost--; return; }
       if (cmd >= 0x9C01 && cmd <= 0x9C04) { const c = p >> 1; if (p & 1) { if (v > 1) throw Error('bad switch'); F.on[c] = v; } else { if (v > 0x2000000 || v < 0x809BB6) throw Error('preamp out of range ' + v); F.pre[c] = v; } this.loud = Math.max(this.loud || 0, F.pre[c]); return; }

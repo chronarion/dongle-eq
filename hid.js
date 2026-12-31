@@ -137,11 +137,11 @@ const DONGLE = (() => {
   };
 
   /* ---- Topping: the DX9 Discrete ----
-     From dacctl's study of Topping's own web app. Nobody has tried it on a real one yet, so it does only what that app
+     From dacctl's study of Topping's own web app. A real one on V0.38 has answered it, but nobody has pushed to one yet, so it does only what that app
      does, writes nothing until the device has described itself the expected way, and sends only the numbers in N and the
      0x9xxx ones that hold an EQ. Never 0x710B (factory reset), 0x712E (firmware) or 0x110A (delete). 0x1111, which the
      app sends when it disconnects, is left out: nobody knows what it does, and closing the app's tab doesn't send it. */
-  const N = { hello: 0x1101, list: 0x1120, up: 0x1106, pick: 0x110E, state: 0x710C, on: 0x7132, alive: 0x7134 }, AWAKE = 0, FW = 46, ON = 54, SLOT = 55;
+  const N = { hello: 0x1101, list: 0x1120, up: 0x1106, ver: 0x1202, pick: 0x110E, state: 0x710C, on: 0x7132, alive: 0x7134 }, AWAKE = 0, ON = 54, SLOT = 55;
   const LEVEL = [0x2000000, 0x1C851EB, 0x196B228, 0x16A77C4, 0x1430CCB, 0x11FEB28, 0x1009B95, 0x0E4B3A2, 0x0CBD4AE, 0x0B5AA0C, 0x0A1E881, 0x091F8C2, 0x0821900]; // the app's own numbers for a preamp of 0 to −12 dB
   const links = new WeakMap(), blank = [0, 1, 0, 632, 7070], fits = w => w[AWAKE] < 2 && w[10] < 2 && w[11] < 8 && w[12] < 11 && w[9] < 199 && w[32] < 2 && w[ON] < 2 && w[SLOT] < 10;
   const tx = (d, cmd, v, type = 0x20) => d.sendReport(0, Uint8Array.from([0x22, 0x33, type, 1, 1, hi(cmd), lo(cmd), v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255, 0, 0, 0x66, 0x77, 0]));
@@ -155,13 +155,14 @@ const DONGLE = (() => {
       s.heard = Date.now(); if (n === 2 && i === 0) s.up = v < 11 ? { n: v, head: false, w: [] } : null; else if (n === 2 && i === 1 && s.up && !s.up.head) s.up.head = true;
       else if (s.up?.head && n === 78 && i === s.up.w.length % 78) s.up.w.push(v); else s.up = null; // one missing: ask for all of it again
       if (s.up?.head && s.up.w.length === 78 * s.up.n) { s.list = Array.from({ length: s.up.n }, (_, i) => eqAt(s.up.w, i)); s.up = null; note(`< ${s.list.length} EQs`); }
-    } else note('< ' + hexes(b));
+    } else { if (cmd === N.ver) s.ver = +v.toString(16) || 0; note('< ' + hexes(b)); } // its firmware, one digit at a time: 0x38 is V0.38
   }
+  const old = s => s.ver > 0 && s.ver < 46, vNo = n => 'V' + (n / 100).toFixed(2); // Topping's own web app needs V0.46 too. V0.38 sends its EQs but never its settings (seen on a real one)
   function eqAt(w, i) { const a = w.slice(78 * i, 78 * i + 78), band = p => [+((a[p] & 255) === 1), a[p] >> 8 & 255, a[p] << 8 >> 24, a[p + 1], a[p + 2]]; return { on: [a[4], a[6]].map(x => +((x & 255) === 1)), pre: [a[5], a[7]], b: [8, 41].map(o => Array.from({ length: 11 }, (_, t) => band(o + 3 * t))) }; }
   async function until(d, s, done, ms) { // waits as long as it keeps talking
     const t0 = s.heard = Date.now(); while (!done()) { const t = Date.now(); if (t - s.heard > ms * api.pace || t - t0 > 40000 * api.pace) return false; if (t - s.beat > 5000 * api.pace) { s.beat = t; await tx(d, N.alive, 1); } await nap(20); } return true;
   }
-  async function want(d, s, what, done) { for (let t = 0; t < 3; t++) { if (t || what !== 'list' || !(s.list || s.up)) await (what === 'list' ? tx(d, N.list, 1) : tx(d, N.state, 0, 0x10)); if (await until(d, s, done, 4000)) return true; note(`no ${what}`); } return false; }
+  async function want(d, s, what, done) { for (let t = 0; t < (old(s) ? 1 : 3); t++) { if (t || what !== 'list' || !(s.list || s.up)) await (what === 'list' ? tx(d, N.list, 1) : tx(d, N.state, 0, 0x10)); if (await until(d, s, done, 4000)) return true; const n = what === 'list' ? s.up?.w.length : s.set.length; note(`no ${what}${n ? `, only ${n} parts of it` : ''}`); } return false; }
   const both = im => { const c = b => [b[0], Math.min(5, Math.max(1, b[1])), Math.min(120, Math.max(-120, b[2])), Math.min(20000, Math.max(20, b[3])), Math.min(150000, Math.max(1000, b[4]))], r = im.raw || { on: [1, 1], pre: [im.pre, im.pre], b: [0, 1].map(() => [...im.bands, ...Array(11).fill(blank)].slice(0, 11)) }; return { ...r, b: r.b.map(l => l.map(c)) }; }; // left and right, 11 bands each. The app shows ten, so the last stays off
   const topping = {
     level: p => LEVEL[-p], db: v => { const i = LEVEL.indexOf(v); return i > 0 ? -i : v ? Math.round(200 * Math.log10(v / LEVEL[0])) / 10 || 0 : 0; },
@@ -173,7 +174,7 @@ const DONGLE = (() => {
     async start(d, k, slot, wake) {
       const s = { from: 0, set: [], state: null, up: null, list: null, heard: 0, beat: Date.now(), on: e => hear(s, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)) }; links.set(d, s); d.addEventListener('inputreport', s.on);
       await tx(d, N.hello, 2); await nap(100); await tx(d, N.list, 1); await nap(100);
-      if (!await want(d, s, 'settings', () => s.state)) throw fault(s.strange ? `This ${name(k)} describes itself in a way I don’t know, so I left it alone. Nothing was changed.` : `The ${name(k)} didn’t answer. Wake it if it’s in standby. It also needs firmware V0.46 or newer. Nothing was changed.`);
+      if (!await want(d, s, 'settings', () => s.state)) throw fault(s.strange ? `This ${name(k)} describes itself in a way I don’t know, so I left it alone. Nothing was changed.` : old(s) ? `This ${name(k)} has firmware ${vNo(s.ver)}, and setting its EQ from a browser needs V0.46 or newer. Get the update from Topping’s support page, then try again. Nothing was changed.` : `The ${name(k)} didn’t answer. Wake it if it’s in standby. It also needs firmware V0.46 or newer. Nothing was changed.`);
       if (!s.state[AWAKE]) throw fault(`The ${name(k)} is in standby. Wake it and try again. Nothing was changed.`);
       if (!await want(d, s, 'list', () => s.list)) throw fault(`The ${name(k)} didn’t send its EQs. Nothing was changed.`);
       const n = s.list.length; if (!s.list[slot]) throw fault(`The ${name(k)} has ${n ? `only ${n} EQ${n > 1 ? 's' : ''}, so there’s no EQ${slot + 1} yet. Pick another slot` : 'no EQs yet. Go'}${n ? ', or add one' : ' add one'} at home.toppingaudio.com. Nothing was changed.`);
