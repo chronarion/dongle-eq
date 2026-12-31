@@ -103,7 +103,7 @@ dialog::backdrop{background:#080605c4}dialog>div{padding:18px;display:grid;gap:1
   <section id="hp" aria-label="Headphones"><div id="tile" class="lit"><img id="pic" alt=""><div id="none" hidden><span id="sil"></span><button id="addPic">Add a photo</button></div></div>
    <div id="hpT"><select id="hps" aria-label="My headphones"><option>Loading measurements…</option></select><p class="note" id="from"></p></div>
  <details class="menu" id="dg"><summary><span class="lit dev"><img id="dgP" alt=""></span><span><b id="dgT"></b><small class="plug" id="dgS"></small></span></summary>
-  <div class="pop"><div id="devs" role="group" aria-label="Device"></div><p class="note" id="dgN" hidden></p><button id="other" hidden>Connect another device</button><button id="chk" hidden>Check what’s on it</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore what was on it first</button></div></details></section>
+  <div class="pop"><div id="devs" role="group" aria-label="Device"></div><p class="note" id="dgN" hidden></p><button id="other" hidden>Connect another device</button><button id="chk" hidden>Check what’s on it</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore what was on it first</button><button id="log" hidden>Copy details</button></div></details></section>
   <section id="vers" aria-label="Presets" hidden><div class="vh"><h2>Presets</h2><button id="ren" aria-label="Rename this preset" title="Rename"><svg viewBox="0 0 20 20"><path d="M4 16l.8-3.4L13.300 4.100a1.500 1.500 0 012.100 0l.5.5a1.500 1.500 0 010 2.100L7.400 15.200z"/></svg></button><button id="del" aria-label="Delete this preset" title="Delete"><svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.500 6l.7 10h7.600l.7-10"/></svg></button><button id="newV" title="Copy this preset and change it">+ New</button></div>
    <div class="head"><span id="onL"></span><span>Miss</span><span>Preamp</span></div><ul id="list"></ul><label class="sw" id="autoW" hidden><input type="checkbox" id="auto">Auto-push when changing preset</label></section>
  </div>
@@ -323,7 +323,7 @@ const DONGLE = (() => {
   const name = k => EQS.DEVICES[k].name, lo = x => x & 255, hi = x => (x >> 8) & 255, s16 = x => x > 32767 ? x - 65536 : x;
   const fault = (m, x) => Object.assign(new Error(m), x);
 
-  const note = x => { api.trace.push(x); if (api.trace.length > 300) api.trace.shift(); }, hexes = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(' ').replace(/( 00){4,}$/, ' 00…');
+  const note = x => { api.trace.push(x); if (api.trace.length > 500) api.trace.shift(); }, hexes = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(' ').replace(/( 00){4,}$/, ' 00…');
 
   /* ---- finding and opening ---- */
   const outs = c => [...(c.outputReports || []).map(r => r.reportId), ...(c.children || []).flatMap(outs)];
@@ -502,7 +502,11 @@ const DONGLE = (() => {
         for (const [i, v] of [s.trial.was << 8, 0, 0].entries()) await tx(d, N.trial, v, 0x20, 3, i); await nap(40); over = true; if (await asks()) note('still trying an EQ out');
       }
       if (wake && (s.added || over || s.state[SLOT] !== slot)) { await tx(d, N.pick, slot); await nap(240); if (!await want(d, s, 'settings', () => s.state[SLOT] === slot)) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); } // what follows is written to the slot it's on
-      return { off: !s.state[ON], added: s.added };
+      let woke = false; if (wake && !s.state[ON]) { // on before anything is written, in the order Topping's page uses. Written while off, a real one took it all, then had its old preamp, switches and bands back once it was on
+        const was = JSON.stringify(s.list[slot]); await tx(d, N.on, 1); await nap(250); if (!await want(d, s, 'settings', () => s.state[ON])) throw fault(`The ${name(k)}’s PEQ is switched off and didn’t switch on. Switch PEQ on from its own menu and push again. Nothing was changed.`);
+        s.list = s.up = null; if (!await want(d, s, 'list', () => s.list)) throw fault(`The ${name(k)} didn’t send its EQs. Nothing was changed.`); woke = true; note('switched its EQ on' + (JSON.stringify(s.list[slot]) === was ? '' : ', and that changed it from ' + was));
+      }
+      return { off: !s.state[ON], added: s.added, woke };
     },
     async read(d, k, slot) { // it sends every EQ in turn, so stop listening once ours has come
       const s = links.get(d), here = () => s.list ? s.list[slot] : s.up?.w.length >= 78 * (slot + 1) ? eqAt(s.up.w, slot) : null;
@@ -567,7 +571,7 @@ const DONGLE = (() => {
       now = await read(d, k, im.slot); if (recent?.id === k + im.slot && Date.now() - recent.at < 30000) now = recent.im; recent = null; const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}) }; await backup?.(now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
-        step('Reading it back…'); const was = now; now = of(k).kept ? await of(k).kept(d, k, want, was, { step, hurry }) : await read(d, k, im.slot); if (!now) { now = was; continue; } if (now.live) recent = { id: k + im.slot, im: want, at: Date.now() }; if (same(now, want)) { wrote = false; note((now.live ? 'playing, not seen stored: ' : 'read back the same: ') + JSON.stringify(now)); if (await of(k).finish?.(d, k, im.slot)) woke = true; return { before: now, tries: t, woke, added, live: now.live }; } note('read back ' + JSON.stringify(now));
+        step('Reading it back…'); const was = now; now = of(k).kept ? await of(k).kept(d, k, want, was, { step, hurry }) : await read(d, k, im.slot); if (!now) { now = was; continue; } if (now.live) recent = { id: k + im.slot, im: want, at: Date.now() }; if (same(now, want)) { wrote = false; note((now.live ? 'playing, not seen stored: ' : 'read back the same: ') + JSON.stringify(now)); if (await of(k).finish?.(d, k, im.slot)) { woke = true; if (of(k).kept && !now.live) { const s = links.get(d); s.list = s.up = null; const z = await read(d, k, im.slot); if (!same(z, want)) { note('switching it on brought back ' + JSON.stringify(z)); now = z; wrote = true; continue; } } } return { before: now, tries: t, woke, added, live: now.live }; } note('read back ' + JSON.stringify(now));
       }
       throw fault(`The ${name(k)} doesn’t read back the EQ it was given, after three tries.`);
     } catch (e) { const m = e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`, x = links.get(d)?.added; throw fault(x ? m.replace(' Nothing was changed.', '') + ` ${x} was added, as a copy of the EQ that was playing.` : m, { wrote }); } finally { of(k).end?.(d); try { await d.close(); } catch {} }
@@ -575,7 +579,7 @@ const DONGLE = (() => {
   async function names(k) { if (!of(k).names) return; const d = await connect(k); try { await of(k).names(d, k); } finally { of(k).end?.(d); try { await d.close(); } catch {} } }
   async function check(k, slot) { // only reads, and leaves the device on the preset it was playing
     const d = await connect(k), F = DEV[k].kind === 'fiio';
-    try { const { was, off } = await of(k).start?.(d, k, slot) || {}, im = await read(d, k, slot); if (F && was !== slot) await set(d, DEV[k], C.slot, [was], 300); return off ? { ...im, off } : im; }
+    try { const { was, off } = await of(k).start?.(d, k, slot) || {}, im = await read(d, k, slot); if (F && was !== slot) await set(d, DEV[k], C.slot, [was], 300); note('holds ' + JSON.stringify(im)); return off ? { ...im, off } : im; }
     catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`); } finally { of(k).end?.(d); try { await d.close(); } catch {} }
   }
   return Object.assign(api, { ready: () => typeof navigator !== 'undefined' && !!navigator.hid, here, allow, watch, image, same, describe, quiet, put, check, names, coefficients, crc8 });
@@ -3225,7 +3229,7 @@ function pushUI(clear) {
   $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${esc(x.label || x.name)}</option>`).join(''); $('slot').classList.toggle('wide', DONGLE.DEV[S.dev].kind === 'topping'); if (sl) $('slot').value = slotOf();
   let same = false; if (on && v && h) try { same = DONGLE.same(h.im, image()); } catch {}
   $('go').textContent = !on ? here.length ? `Connect ${d.name}` : 'Connect device' : plus ? `Add ${slotIs().name} and push` : same ? 'Push again' : h && v && h.vid === (S.flat ? 'flat' : ver().id) ? 'Push changes' : `Push to ${d.name}`; $('go').className = same ? '' : 'main'; $('go').disabled = busy || (on && !v);
-  $('chk').hidden = !on; $('other').hidden = !on; $('chk').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = $('other').disabled = busy;
+  $('chk').hidden = !on; $('other').hidden = !on; $('log').hidden = !DONGLE.trace.length; $('chk').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = $('other').disabled = busy;
   $('undoP').hidden = !on || plus || !b?.prev; $('orig').hidden = !on || plus || !b?.orig || DONGLE.same(b.orig, b.prev);
   if (clear) { say(''); $('on').hidden = true; } if (R && v) draw();
 }
@@ -3236,7 +3240,7 @@ const flat = () => { // takes the EQ off, and only that: never a factory reset
 };
 const image = () => !S.flat ? eqOf(ver()) : S.even ? DONGLE.quiet(flat(), eqOf(ver())) : flat(); // flat takes the page's preamp, not the one already in that slot
 const which = im => { if (!vals(cur)) return null; if (DONGLE.describe(im).fs.every(f => !f.g)) return 'flat'; return vers().find(v => { try { return DONGLE.same(im, eqOf(v)); } catch { return false; } })?.id || null; };
-async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.length = 0; pushUI(); try { await job(); } catch (e) { again = false; say(e.message, 'err'); $('det').hidden = false; } busy = false; learn(); if (vals(cur)) list(); if (again) { again = false; return pushNow(); } await sense(); }
+async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.push(`--- ${new Date().toLocaleTimeString()}, ${where()}`); pushUI(); try { await job(); } catch (e) { again = false; say(e.message, 'err'); $('det').hidden = false; } busy = false; learn(); if (vals(cur)) list(); if (again) { again = false; return pushNow(); } await sense(); }
 function pushNow() { // clicking a preset while the last one is still being written sends the newest click when it's done
   if (!live || !here.includes(S.dev) || !vals(cur)) return; if (busy) { again = true; return; }
   const n = named(ver()), p = calc(ver()).pre; return run(() => put1(image(), !S.flat ? `“${n}” is on the ${where()}.` : S.even && p ? `The ${where()} is flat, at the same volume as “${n}” (${db(p)} dB).` : `The ${where()} is flat, at full volume.`, S.flat ? 'flat' : ver().id));
@@ -3331,7 +3335,7 @@ $('more').onclick = () => { more = !more; show(); if (more) $('low').scrollIntoV
 $('rows').onchange = e => { const m = e.target.id.match(/^b(\d+)([fgq])$/); if (!m) return; const t = e.target, v = parseFloat(t.value), f = fs[m[1]], k = m[2]; if (isFinite(v)) f[k] = +Math.min(+t.max, Math.max(+t.min, v)).toFixed(k === 'f' ? 0 : k === 'g' ? 1 : 2); setV({ ed: { ...ver().ed, [S.dev]: fs } }); work(); };
 $('refit').onclick = () => { setV({ ed: undefined }); work(); };
 const text = () => EQ.text(fs, EQ.DEVICES[S.dev]);
-$('det').onclick = async () => { const t = [$('pst').textContent, navigator.userAgent, ...DONGLE.trace].join('\n'); try { await navigator.clipboard.writeText(t); toast('Details copied'); } catch { $('on').textContent = t; $('on').hidden = false; } };
+$('det').onclick = $('log').onclick = async () => { const t = [$('pst').textContent, navigator.userAgent, ...DONGLE.trace].join('\n'); try { await navigator.clipboard.writeText(t); toast('Details copied'); } catch { $('on').textContent = t; $('on').hidden = false; } };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(text()); toast('EQ text copied'); } catch { toast('Copying was blocked by the browser. Use the table instead.'); } };
 const blob = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/plain' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
 $('exp').onclick = async () => { try { await dl.save({ filename: 'my headphones.json', data: JSON.stringify({ app: 'dongle-eq', items }, null, 1) }); } catch { toast('The export didn’t go through.'); } };

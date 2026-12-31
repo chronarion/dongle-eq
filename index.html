@@ -103,7 +103,7 @@ dialog::backdrop{background:#080605c4}dialog>div{padding:18px;display:grid;gap:1
   <section id="hp" aria-label="Headphones"><div id="tile" class="lit"><img id="pic" alt=""><div id="none" hidden><span id="sil"></span><button id="addPic">Add a photo</button></div></div>
    <div id="hpT"><select id="hps" aria-label="My headphones"><option>Loading measurements…</option></select><p class="note" id="from"></p></div>
  <details class="menu" id="dg"><summary><span class="lit dev"><img id="dgP" alt=""></span><span><b id="dgT"></b><small class="plug" id="dgS"></small></span></summary>
-  <div class="pop"><div id="devs" role="group" aria-label="Device"></div><p class="note" id="dgN" hidden></p><button id="other" hidden>Connect another device</button><button id="chk" hidden>Check what’s on it</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore what was on it first</button></div></details></section>
+  <div class="pop"><div id="devs" role="group" aria-label="Device"></div><p class="note" id="dgN" hidden></p><button id="other" hidden>Connect another device</button><button id="chk" hidden>Check what’s on it</button><button id="undoP" hidden>Undo push</button><button id="orig" hidden>Restore what was on it first</button><button id="log" hidden>Copy details</button></div></details></section>
   <section id="vers" aria-label="Presets" hidden><div class="vh"><h2>Presets</h2><button id="ren" aria-label="Rename this preset" title="Rename"><svg viewBox="0 0 20 20"><path d="M4 16l.8-3.4L13.300 4.100a1.500 1.500 0 012.100 0l.5.5a1.500 1.500 0 010 2.100L7.400 15.200z"/></svg></button><button id="del" aria-label="Delete this preset" title="Delete"><svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.500 6l.7 10h7.600l.7-10"/></svg></button><button id="newV" title="Copy this preset and change it">+ New</button></div>
    <div class="head"><span id="onL"></span><span>Miss</span><span>Preamp</span></div><ul id="list"></ul><label class="sw" id="autoW" hidden><input type="checkbox" id="auto">Auto-push when changing preset</label></section>
  </div>
@@ -356,7 +356,7 @@ function pushUI(clear) {
   $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${esc(x.label || x.name)}</option>`).join(''); $('slot').classList.toggle('wide', DONGLE.DEV[S.dev].kind === 'topping'); if (sl) $('slot').value = slotOf();
   let same = false; if (on && v && h) try { same = DONGLE.same(h.im, image()); } catch {}
   $('go').textContent = !on ? here.length ? `Connect ${d.name}` : 'Connect device' : plus ? `Add ${slotIs().name} and push` : same ? 'Push again' : h && v && h.vid === (S.flat ? 'flat' : ver().id) ? 'Push changes' : `Push to ${d.name}`; $('go').className = same ? '' : 'main'; $('go').disabled = busy || (on && !v);
-  $('chk').hidden = !on; $('other').hidden = !on; $('chk').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = $('other').disabled = busy;
+  $('chk').hidden = !on; $('other').hidden = !on; $('log').hidden = !DONGLE.trace.length; $('chk').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = $('other').disabled = busy;
   $('undoP').hidden = !on || plus || !b?.prev; $('orig').hidden = !on || plus || !b?.orig || DONGLE.same(b.orig, b.prev);
   if (clear) { say(''); $('on').hidden = true; } if (R && v) draw();
 }
@@ -367,7 +367,7 @@ const flat = () => { // takes the EQ off, and only that: never a factory reset
 };
 const image = () => !S.flat ? eqOf(ver()) : S.even ? DONGLE.quiet(flat(), eqOf(ver())) : flat(); // flat takes the page's preamp, not the one already in that slot
 const which = im => { if (!vals(cur)) return null; if (DONGLE.describe(im).fs.every(f => !f.g)) return 'flat'; return vers().find(v => { try { return DONGLE.same(im, eqOf(v)); } catch { return false; } })?.id || null; };
-async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.length = 0; pushUI(); try { await job(); } catch (e) { again = false; say(e.message, 'err'); $('det').hidden = false; } busy = false; learn(); if (vals(cur)) list(); if (again) { again = false; return pushNow(); } await sense(); }
+async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.push(`--- ${new Date().toLocaleTimeString()}, ${where()}`); pushUI(); try { await job(); } catch (e) { again = false; say(e.message, 'err'); $('det').hidden = false; } busy = false; learn(); if (vals(cur)) list(); if (again) { again = false; return pushNow(); } await sense(); }
 function pushNow() { // clicking a preset while the last one is still being written sends the newest click when it's done
   if (!live || !here.includes(S.dev) || !vals(cur)) return; if (busy) { again = true; return; }
   const n = named(ver()), p = calc(ver()).pre; return run(() => put1(image(), !S.flat ? `“${n}” is on the ${where()}.` : S.even && p ? `The ${where()} is flat, at the same volume as “${n}” (${db(p)} dB).` : `The ${where()} is flat, at full volume.`, S.flat ? 'flat' : ver().id));
@@ -462,7 +462,7 @@ $('more').onclick = () => { more = !more; show(); if (more) $('low').scrollIntoV
 $('rows').onchange = e => { const m = e.target.id.match(/^b(\d+)([fgq])$/); if (!m) return; const t = e.target, v = parseFloat(t.value), f = fs[m[1]], k = m[2]; if (isFinite(v)) f[k] = +Math.min(+t.max, Math.max(+t.min, v)).toFixed(k === 'f' ? 0 : k === 'g' ? 1 : 2); setV({ ed: { ...ver().ed, [S.dev]: fs } }); work(); };
 $('refit').onclick = () => { setV({ ed: undefined }); work(); };
 const text = () => EQ.text(fs, EQ.DEVICES[S.dev]);
-$('det').onclick = async () => { const t = [$('pst').textContent, navigator.userAgent, ...DONGLE.trace].join('\n'); try { await navigator.clipboard.writeText(t); toast('Details copied'); } catch { $('on').textContent = t; $('on').hidden = false; } };
+$('det').onclick = $('log').onclick = async () => { const t = [$('pst').textContent, navigator.userAgent, ...DONGLE.trace].join('\n'); try { await navigator.clipboard.writeText(t); toast('Details copied'); } catch { $('on').textContent = t; $('on').hidden = false; } };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(text()); toast('EQ text copied'); } catch { toast('Copying was blocked by the browser. Use the table instead.'); } };
 const blob = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/plain' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } };
 $('exp').onclick = async () => { try { await dl.save({ filename: 'my headphones.json', data: JSON.stringify({ app: 'dongle-eq', items }, null, 1) }); } catch { toast('The export didn’t go through.'); } };
