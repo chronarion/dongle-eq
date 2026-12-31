@@ -141,13 +141,16 @@ const DONGLE = (() => {
      does, writes nothing until the device has described itself the expected way, and sends only the numbers in N and the
      0x9xxx ones that hold an EQ. 0x110B adds an EQ, and only goes out when asked for. Never 0x710B (factory reset), 0x712E (firmware) or 0x110A (delete). 0x1111, which the
      app sends when it disconnects, is left out: nobody knows what it does, and closing the app's tab doesn't send it. */
-  const N = { hello: 0x1101, list: 0x1120, up: 0x1106, ver: 0x1202, add: 0x110B, pick: 0x110E, state: 0x710C, on: 0x7132, alive: 0x7134 }, AWAKE = 0, ON = 54, SLOT = 55;
+  const N = { hello: 0x1101, list: 0x1120, up: 0x1106, ver: 0x1202, add: 0x110B, trial: 0x7137, pick: 0x110E, state: 0x710C, on: 0x7132, alive: 0x7134 }, AWAKE = 0, ON = 54, SLOT = 55;
   const LEVEL = [0x2000000, 0x1C851EB, 0x196B228, 0x16A77C4, 0x1430CCB, 0x11FEB28, 0x1009B95, 0x0E4B3A2, 0x0CBD4AE, 0x0B5AA0C, 0x0A1E881, 0x091F8C2, 0x0821900]; // the app's own numbers for a preamp of 0 to −12 dB
   const links = new WeakMap(), blank = [0, 1, 0, 632, 7070], fits = w => w[AWAKE] < 2 && w[10] < 2 && w[11] < 8 && w[12] < 11 && w[9] < 199 && w[32] < 2 && w[ON] < 2 && w[SLOT] < 10;
   const tx = (d, cmd, v, type = 0x20, of = 1, i = 1) => d.sendReport(0, Uint8Array.from([0x22, 0x33, type, of, i, hi(cmd), lo(cmd), v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255, 0, 0, 0x66, 0x77, 0]));
   function hear(s, b) { // its answers come as long runs of numbered messages, and anything may arrive in between
     const o = b[0] === 0x22 && b[1] === 0x33 ? 0 : b[1] === 0x22 && b[2] === 0x33 ? 1 : -1; if (o < 0 || b[o + 13] !== 0x66 || b[o + 14] !== 0x77) return;
     const n = b[o + 3], i = b[o + 4], cmd = b[o + 5] << 8 | b[o + 6], v = (b[o + 7] << 24 | b[o + 8] << 16 | b[o + 9] << 8 | b[o + 10]) >>> 0;
+    if ([0x7130, 0x7131, 0x7144, N.alive].includes(cmd)) return; // its level meters
+    if (cmd >> 12 === 9) { s.heard = Date.now(); s.echo.set(cmd, v); if (s.sent.has(cmd) && s.sent.get(cmd) !== v) note('< not what I sent: ' + hexes(b)); return; } // it repeats every value it takes
+    if (cmd === N.trial && n === 3) { s.tr = i ? [...s.tr, v] : [v]; if (s.tr.length === 3) { s.trial = { on: s.tr[0] >>> 24 > 0, was: s.tr[0] >>> 8 & 255 }; note('< trying an EQ out: ' + (s.trial.on ? 'yes, ' + s.tr.map(x => x.toString(16)).join(' ') : 'no')); } return; }
     if (cmd === N.state && n === 56) { // 56 settings, counted from 0 or from 1
       s.heard = Date.now(); if (i === s.from + s.set.length) s.set.push(v); else { s.from = i === 1 ? 1 : 0; s.set = i < 2 ? [v] : []; }
       if (s.set.length === 56) { note('< settings ' + s.set.map(x => x.toString(16)).join(' ')); if (fits(s.set)) s.state = s.set; else s.strange = true; s.set = []; s.from = 0; }
@@ -182,7 +185,7 @@ const DONGLE = (() => {
       const x = both(a), y = both(b); return [0, 1].every(c => x.on[c] === y.on[c] && Math.abs(topping.db(x.pre[c]) - topping.db(y.pre[c])) < .15 && x.b[c].every((p, i) => { const q = y.b[c][i]; return p[0] === q[0] && (!p[0] || ([1, 2, 3].every(j => p[j] === q[j]) && Math.abs(p[4] - q[4]) <= 50)); }));
     },
     async meet(d) {
-      const s = { from: 0, set: [], state: null, up: null, list: null, heard: 0, beat: Date.now(), on: e => hear(s, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)) }; links.set(d, s); d.addEventListener('inputreport', s.on);
+      const s = { echo: new Map(), sent: new Map(), tr: [], trial: null, from: 0, set: [], state: null, up: null, list: null, heard: 0, beat: Date.now(), on: e => hear(s, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)) }; links.set(d, s); d.addEventListener('inputreport', s.on);
       await tx(d, N.hello, 2); await nap(100); await tx(d, N.list, 1); await nap(100); return s;
     },
     async names(d, k) { const s = await topping.meet(d); if (await until(d, s, () => s.list, 2500)) api.have[k] = s.list.map(e => e.name); }, // what its EQs are called. Only reads
@@ -194,7 +197,11 @@ const DONGLE = (() => {
       const n = s.list.length, more = n ? `has ${n} EQ${n > 1 ? 's' : ''}, so EQ${slot + 1} isn’t there yet` : 'has no EQs yet'; api.have[k] = s.list.map(e => e.name);
       if (add && s.list[slot]) throw fault(`This ${name(k)} already has an EQ${slot + 1}, so I left it alone. Push again to replace it. Nothing was changed.`);
       if (!s.list[slot]) { if (!add || slot !== n) throw fault(`The ${name(k)} ${more}. To add one, press Add EQ${n + 1} and push. Nothing was changed.`); await grow(d, k, s); }
-      if (wake && (s.added || s.state[SLOT] !== slot)) { await tx(d, N.pick, slot); await nap(240); if (!await want(d, s, 'settings', () => s.state[SLOT] === slot)) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); } // what follows is written to the slot it's on
+      let over = false; const asks = async () => { s.trial = null; await tx(d, N.trial, 0, 0x10); await until(d, s, () => s.trial, 600); return s.trial?.on; };
+      if (wake && await asks()) { // Topping's page left it trying an EQ out, and nothing written then is kept. End that the way the page does
+        for (const [i, v] of [s.trial.was << 8, 0, 0].entries()) await tx(d, N.trial, v, 0x20, 3, i); await nap(40); over = true; if (await asks()) note('still trying an EQ out');
+      }
+      if (wake && (s.added || over || s.state[SLOT] !== slot)) { await tx(d, N.pick, slot); await nap(240); if (!await want(d, s, 'settings', () => s.state[SLOT] === slot)) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); } // what follows is written to the slot it's on
       return { off: !s.state[ON], added: s.added };
     },
     async read(d, k, slot) { // it sends every EQ in turn, so stop listening once ours has come
@@ -203,10 +210,19 @@ const DONGLE = (() => {
       const raw = here(), l = raw.b[0]; return { dev: k, slot, pre: raw.on[0] ? raw.pre[0] : LEVEL[0], bands: l.slice(0, l[10][0] ? 11 : 10).map(b => raw.on[0] ? b : [0, ...b.slice(1)]), raw };
     },
     async write(d, k, im, now) { // the app's order and pauses, but turned down first and up last, so the change never gets louder than either EQ
-      const s = links.get(d), x = both(im), v = p => p || LEVEL[0], low = x.pre.map((p, c) => Math.min(v(p), v(both(now).pre[c]))), pre = p => [[0x9C01, p[0]], [0x9C02, x.on[0]], [0x9C03, p[1]], [0x9C04, x.on[1]]];
-      await until(d, s, () => !s.up, 1500); const all = pre(low); for (let t = 0; t < 11; t++) for (const c of [0, 1]) { const [on, type, g, f, q] = x.b[c][t]; [type, f, g, q, on].forEach((n, j) => all.push([0x9000 | (t + 1) << 8 | 5 * c + j + 1, n])); }
-      note(`> EQ to slot ${im.slot + 1}: ${JSON.stringify(x)}`); for (const [i, [cmd, n]] of all.entries()) { await tx(d, cmd, n); if (i > 3 && (i - 3) % 20 === 0) await nap(10); } await nap(85);
-      if (x.pre.some((p, c) => v(p) !== low[c])) { for (const [cmd, n] of pre(x.pre)) await tx(d, cmd, n); await nap(85); } s.list = s.up = null;
+      const s = links.get(d), x = both(im), send = (c, n) => { s.sent.set(c, n >>> 0); return tx(d, c, n); }, v = p => p || LEVEL[0], low = x.pre.map((p, c) => Math.min(v(p), v(both(now).pre[c]))), pre = p => [[0x9C01, p[0]], [0x9C02, x.on[0]], [0x9C03, p[1]], [0x9C04, x.on[1]]];
+      await until(d, s, () => !s.up, 1500); s.echo.clear(); s.sent.clear(); const all = pre(low); for (let t = 0; t < 11; t++) for (const c of [0, 1]) { const [on, type, g, f, q] = x.b[c][t]; [type, f, g, q, on].forEach((n, j) => all.push([0x9000 | (t + 1) << 8 | 5 * c + j + 1, n])); }
+      note(`> EQ to slot ${im.slot + 1}: ${JSON.stringify(x)}`); for (const [i, [cmd, n]] of all.entries()) { await send(cmd, n); if (i > 3 && (i - 3) % 20 === 0) await nap(10); } await nap(85);
+      if (x.pre.some((p, c) => v(p) !== low[c])) { for (const [cmd, n] of pre(x.pre)) await send(cmd, n); await nap(85); }
+      const got = () => [...s.sent].filter(([c, n]) => s.echo.get(c) === n).length; await until(d, s, () => got() === s.sent.size, 500); s.took = got() / s.sent.size; note(`< repeated ${got()} of ${s.sent.size} values`);
+    },
+    // A real one repeated every value at once, but its list of EQs still held the old ones right after. Nothing tells it to store them and Topping's page never looks, so give it time
+    async kept(d, k, want, now, { step, hurry }) {
+      const s = links.get(d), t0 = Date.now(), look = async () => { s.list = s.up = null; const im = await topping.read(d, k, want.slot); if (same(im, want)) { note(`stored within ${Date.now() - t0} ms`); return im; } note('not stored yet: ' + JSON.stringify(im.raw)); }, live = { ...want, live: true };
+      if (s.took && s.took < 1) return null; step('It’s playing. Waiting for it to be stored…');
+      for (const ms of [2500, 2500, 3500]) { if (await until(d, s, () => hurry?.(), ms)) { note('not waiting for it to be stored'); return live; } const im = await look(); if (im) return im; }
+      if (!s.took) return null;
+      note('choosing it again'); await tx(d, N.pick, want.slot); await nap(240); const im = await look(); if (im) return im; await topping.write(d, k, want, now); return live;
     },
     async finish(d, k, slot) { // asks what it's playing now, and switches its EQ on once ours is in place
       const s = links.get(d), was = s.state; s.state = null; await want(d, s, 'settings', () => s.state); s.state ||= was;
@@ -243,14 +259,15 @@ const DONGLE = (() => {
   const read = async (d, k, slot) => usable(await of(k).read(d, k, slot));
 
   // Puts an image on the dongle. backup(image) gets what was there and has to finish before anything is written.
-  async function put(im, { backup, step = () => {}, add } = {}) { // add: the slot isn't there yet, so make it
+  let recent = null; // what's playing but wasn't seen stored
+  async function put(im, { backup, step = () => {}, add, hurry } = {}) { // add: the slot isn't there yet, so make it. hurry: says when there's another to push, so don't wait for this one to be stored
     const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now, woke = false, added;
     try {
       step('Copying what’s on it now…'); if (of(k).start) ({ woke = false, added } = await of(k).start(d, k, im.slot, true, add));
-      now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}) }; await backup?.(now);
+      now = await read(d, k, im.slot); if (recent?.id === k + im.slot && Date.now() - recent.at < 30000) now = recent.im; recent = null; const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}) }; await backup?.(now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
-        step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) { wrote = false; note('read back the same: ' + JSON.stringify(now)); if (await of(k).finish?.(d, k, im.slot)) woke = true; return { before: now, tries: t, woke, added }; } note('read back ' + JSON.stringify(now));
+        step('Reading it back…'); const was = now; now = of(k).kept ? await of(k).kept(d, k, want, was, { step, hurry }) : await read(d, k, im.slot); if (!now) { now = was; continue; } if (now.live) recent = { id: k + im.slot, im: want, at: Date.now() }; if (same(now, want)) { wrote = false; note((now.live ? 'playing, not seen stored: ' : 'read back the same: ') + JSON.stringify(now)); if (await of(k).finish?.(d, k, im.slot)) woke = true; return { before: now, tries: t, woke, added, live: now.live }; } note('read back ' + JSON.stringify(now));
       }
       throw fault(`The ${name(k)} doesn’t read back the EQ it was given, after three tries.`);
     } catch (e) { const m = e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`, x = links.get(d)?.added; throw fault(x ? m.replace(' Nothing was changed.', '') + ` ${x} was added, as a copy of the EQ that was playing.` : m, { wrote }); } finally { of(k).end?.(d); try { await d.close(); } catch {} }

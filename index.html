@@ -385,8 +385,8 @@ async function sense() { // follow whatever is plugged in
 async function put1(im, done, vid) {
   const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
   try {
-    const r = await DONGLE.put(im, { add: slotIs()?.add, step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); delete hold[k]; } }); // a half-written EQ never replaces the good copy
-    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(done + (r.woke ? ' Its EQ was switched off, so I switched it on.' : '') + (r.added ? ` I added ${r.added} for it.` : ''), 'good'); if (seen) know(im);
+    const r = await DONGLE.put(im, { add: slotIs()?.add, hurry: () => again, step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); delete hold[k]; } }); // a half-written EQ never replaces the good copy
+    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(r.live && !again ? `It’s playing on the ${where()}, but it isn’t stored there. The old EQ may come back when you switch EQs or turn it off.` : done + (r.woke ? ' Its EQ was switched off, so I switched it on.' : '') + (r.added ? ` I added ${r.added} for it.` : ''), r.live && !again ? 'err' : 'good'); $('det').hidden = !r.live || again; if (seen) know(im);
   } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or choose Undo push in the device menu.`) : e; }
 }
 const where = () => EQ.DEVICES[S.dev].name + (slotIs() ? ', ' + slotIs().name : '');
