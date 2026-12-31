@@ -373,7 +373,7 @@ function pushNow() { // clicking a preset while the last one is still being writ
   const n = named(ver()), p = calc(ver()).pre; return run(() => put1(image(), !S.flat ? `“${n}” is on the ${where()}.` : S.even && p ? `The ${where()} is flat, at the same volume as “${n}” (${db(p)} dB).` : `The ${where()} is flat, at full volume.`, S.flat ? 'flat' : ver().id));
 }
 function learn() { for (const k in DONGLE.have) S.have = { ...S.have, [k]: DONGLE.have[k] }; keep(); }
-const met = new Set(); // whose EQ names have been asked for since it was plugged in
+const met = new Set(Object.keys(S.have || {})); // whose EQ names are known. Asking a DX9 Discrete makes it play another EQ for a moment, so not each time the page opens, only once it has been unplugged. A push or a check asks anyway
 async function meet(k) { met.add(k); busy = true; pushUI(); try { await DONGLE.names(k); } catch {} busy = false; learn(); pushUI(); if (again) { again = false; return pushNow(); } }
 function use(k) { if (S.dev === k) return pushUI(); S.dev = k; keep(); pushUI(true); show(); }
 async function sense() { // follow whatever is plugged in
@@ -386,7 +386,7 @@ async function put1(im, done, vid) {
   const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
   try {
     const r = await DONGLE.put(im, { add: slotIs()?.add, hurry: () => again, step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); delete hold[k]; } }); // a half-written EQ never replaces the good copy
-    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(r.live && !again ? `It’s playing on the ${where()}, but it won’t stay there. The old EQ comes back when Topping Home connects, or when this page does.` : done + (r.woke ? ' Its EQ was switched off, so I switched it on.' : '') + (r.added ? ` I added ${r.added} for it.` : ''), r.live && !again ? 'err' : 'good'); $('det').hidden = !r.live || again; if (seen) know(im);
+    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(r.live && !again ? `It’s playing on the ${where()}, but it may not stay there. The device kept loading one of its built-in EQs over it. Push again, and if that doesn’t help, copy the details.` : done + (r.woke ? ' Its EQ was switched off, so I switched it on.' : '') + (r.added ? ` I added ${r.added} for it.` : ''), r.live && !again ? 'err' : 'good'); $('det').hidden = !r.live || again; if (seen) know(im);
   } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or choose Undo push in the device menu.`) : e; }
 }
 const where = () => EQ.DEVICES[S.dev].name + (slotIs() ? ', ' + slotIs().name : '');

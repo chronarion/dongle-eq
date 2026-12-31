@@ -29,9 +29,9 @@ Your collection is saved in that browser only. Use Export and Import in the "…
 | FiiO BTR25 (USB) | 10 |
 | Topping DX9 Discrete (USB) | 10 |
 
-The Protocol Max has been tried on a real unit. The others have only been tested against simulated dongles and published recordings. The BTR25's EQ comes switched off, so the first push switches it on.
+The Protocol Max and the DX9 Discrete have been tried on real units. The others have only been tested against simulated dongles and published recordings. The BTR25's EQ comes switched off, so the first push switches it on.
 
-The DX9 Discrete needs [firmware V0.46](https://www.toppingaudio.com/download/dx9-discrete-version-v0-46-firmware-update) or newer and has to be awake. A real one on V0.38 lists its EQs but never sends its settings, so the page tells you to update and writes nothing. It can hold up to 10 EQs and may have fewer. The menu next to the push button lists the ones it has, by name, and its last line adds another. A push changes what's in an EQ but not its name. A real one plays each value at once but can go back to its old EQ when a page connects again, so after writing, a push switches to one of its built-in EQs and back, writes the EQ again, waits a few seconds and reconnects twice to see that it stayed. You hear the other EQ for a second or two. Topping Home loses edits the same way, and whether the switch cures it on a real one isn't known yet. If its EQ is off, a push switches it on before writing anything. Its EQ works up to 192 kHz PCM, and its preamp stops at −12 dB. Support comes from other people's study of Topping's own web app, and a push to a real one hasn't been confirmed.
+The DX9 Discrete needs [firmware V0.46](https://www.toppingaudio.com/download/dx9-discrete-version-v0-46-firmware-update) or newer and has to be awake. A real one on V0.38 lists its EQs but never sends its settings, so the page tells you to update and writes nothing. It can hold up to 10 EQs and may have fewer. The menu next to the push button lists the ones it has, by name, and its last line adds another. A push changes what's in an EQ but not its name. It also has a fault: after an app asks for its list of EQs, it loads a built-in EQ over yours the next time an app connects or switches EQ. This page works around that by switching to a built-in EQ and back after a push or a check, so you hear the other EQ for about a second. Topping Home doesn't, so your EQ survives its first visit and is lost at the second, unless you check or push here in between. [DX9-DISCRETE.md](DX9-DISCRETE.md) has the details. If its EQ is off, a push switches it on before writing anything. Its EQ works up to 192 kHz PCM, and its preamp stops at −12 dB. Support comes from other people's study of Topping's own web app, and from trials on a real one with V0.46.
 
 The dongle menu, under the headphone, also has:
 
@@ -49,6 +49,7 @@ The "…" menu has the filters, an EQ file to download, your own photos, and exp
 - `index.html`: the page
 - `eq.js`: works out the filters
 - `hid.js`: talks to the dongles
+- `DX9-DISCRETE.md`: how the DX9 Discrete loses a saved EQ, and what the page does about it
 - `lib.json`, `targets.json`: headphone measurements and target curves
 - `pics/`: photos of the headphones and dongles
 - `tools/my-headphones.json`: the headphones a new copy starts with

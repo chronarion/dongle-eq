@@ -437,14 +437,18 @@ const DONGLE = (() => {
   };
 
   /* ---- Topping: the DX9 Discrete ----
-     From dacctl's study of Topping's own web app. A real one on V0.38 has answered it, but nobody has pushed to one yet, so it does only what that app
-     does, writes nothing until the device has described itself the expected way, and sends only the numbers in N and the
+     From dacctl's study of Topping's own web app, and trials on a real one with V0.46. It writes nothing until the device has described itself the expected way, and sends only the numbers in N and the
      0x9xxx ones that hold an EQ. 0x110B adds an EQ, and only goes out when asked for. Never 0x710B (factory reset), 0x712E (firmware) or 0x110A (delete). 0x1111, which the
      app sends when it disconnects, is left out: nobody knows what it does, and closing the app's tab doesn't send it. */
   const N = { hello: 0x1101, list: 0x1120, up: 0x1106, ver: 0x1202, add: 0x110B, trial: 0x7137, pick: 0x110E, state: 0x710C, on: 0x7132, alive: 0x7134, which: 0x1206, playing: 0x1204 }, AWAKE = 0, ON = 54, SLOT = 55, LOAD = 0x9E01; // LOAD is never sent: the DX9 puts it round an EQ it loads by itself, 1 before and 0 after
   const LEVEL = [0x2000000, 0x1C851EB, 0x196B228, 0x16A77C4, 0x1430CCB, 0x11FEB28, 0x1009B95, 0x0E4B3A2, 0x0CBD4AE, 0x0B5AA0C, 0x0A1E881, 0x091F8C2, 0x0821900]; // the app's own numbers for a preamp of 0 to −12 dB
   const links = new WeakMap(), blank = [0, 1, 0, 632, 7070], fits = w => w[AWAKE] < 2 && w[10] < 2 && w[11] < 8 && w[12] < 11 && w[9] < 199 && w[32] < 2 && w[ON] < 2 && w[SLOT] < 10;
-  const tx = (d, cmd, v, type = 0x20, of = 1, i = 1) => d.sendReport(0, Uint8Array.from([0x22, 0x33, type, of, i, hi(cmd), lo(cmd), v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255, 0, 0, 0x66, 0x77, 0]));
+  /* Asking a real one for its list of EQs leaves it about to load a built-in EQ, the last one it had on. That happens at the next hello or switch, and lands on
+     whichever EQ is on by then. One that isn't built in loses its preamp, its first bands, and has the rest switched off. Topping's page says hello and asks for the list
+     each time it connects, so every second connection loses what was saved. Hellos without a list are harmless.
+     Switching to a built-in EQ takes that load without harm and leaves nothing waiting for the switch back. So: no hello unless it won't answer without one, and settle() after
+     every list. Asking for a single value isn't a way round it: a real one takes that as writing 0 to it. DX9-DISCRETE.md has what was tried. */
+  const tx = (d, cmd, v, type = 0x20, of = 1, i = 1) => { if (cmd === N.list && links.has(d)) links.get(d).armed = true; return d.sendReport(0, Uint8Array.from([0x22, 0x33, type, of, i, hi(cmd), lo(cmd), v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255, 0, 0, 0x66, 0x77, 0])); };
   function hear(s, b) { // its answers come as long runs of numbered messages, and anything may arrive in between
     const o = b[0] === 0x22 && b[1] === 0x33 ? 0 : b[1] === 0x22 && b[2] === 0x33 ? 1 : -1; if (o < 0 || b[o + 13] !== 0x66 || b[o + 14] !== 0x77) return;
     const n = b[o + 3], i = b[o + 4], cmd = b[o + 5] << 8 | b[o + 6], v = (b[o + 7] << 24 | b[o + 8] << 16 | b[o + 9] << 8 | b[o + 10]) >>> 0;
@@ -458,7 +462,7 @@ const DONGLE = (() => {
     } else if (cmd === N.up) { // how many EQs, one more number, then 78 for each EQ
       s.heard = Date.now(); if (n === 2 && i === 0) s.up = v < 11 ? { n: v, head: false, w: [] } : null; else if (n === 2 && i === 1 && s.up && !s.up.head) s.up.head = true;
       else if (s.up?.head && n === 78 && i === s.up.w.length % 78) s.up.w.push(v); else s.up = null; // one missing: ask for all of it again
-      if (s.up?.head && s.up.w.length === 78 * s.up.n) { s.list = Array.from({ length: s.up.n }, (_, i) => eqAt(s.up.w, i)); s.up = null; note(`< ${s.list.length} EQs`); }
+      if (s.up?.head && s.up.w.length === 78 * s.up.n) { s.list = Array.from({ length: s.up.n }, (_, i) => eqAt(s.up.w, i)); s.up = null; s.armed = true; note(`< ${s.list.length} EQs`); } // whoever asked for it
     } else { if (cmd === N.ver) s.ver = +v.toString(16) || 0; if (cmd >> 8 !== 0x71 && cmd !== 0x1203 && cmd !== 0x1207 || cmd === 0x7102) note('< ' + hexes(b)); } // its firmware, one digit at a time: 0x38 is V0.38. Its serial number and other settings stay out of the details
   }
   const old = s => s.ver > 0 && s.ver < 46, vNo = n => 'V' + (n / 100).toFixed(2); // Topping's own web app needs V0.46 too. V0.38 sends its EQs but never its settings (seen on a real one)
@@ -469,8 +473,8 @@ const DONGLE = (() => {
   }
   const still = (d, s, ms) => until(d, s, () => false, ms); // until it has said nothing about its EQs for this long
   // Asked for another EQ, a real one says yes and then does nothing, for 4 s at least, until it's asked these two things as well. Topping's page asks them, and it loads the EQ right after each answer
-  async function turn(d, slot) { await tx(d, N.pick, slot); await nap(240); await tx(d, N.which, 0, 0x10); await tx(d, N.playing, 0, 0x10); await nap(120); }
-  async function want(d, s, what, done) { for (let t = 0; t < (old(s) ? 1 : 3); t++) { if (t || what !== 'list' || !(s.list || s.up)) await (what === 'list' ? tx(d, N.list, 1) : tx(d, N.state, 0, 0x10)); if (await until(d, s, done, 4000)) return true; const n = what === 'list' ? s.up?.w.length : s.set.length; note(`no ${what}${n ? `, only ${n} parts of it` : ''}`); } return false; }
+  async function turn(d, slot) { await tx(d, N.pick, slot); await nap(240); await tx(d, N.which, 0, 0x10); await tx(d, N.playing, 0, 0x10); await nap(120); links.get(d).armed = false; }
+  async function want(d, s, what, done) { let n = 0; for (let t = 0; t < (old(s) ? 1 : 3); t++) { if (t && !s.hi && !n) { s.hi = true; note('> hello'); await tx(d, N.hello, 2); await nap(100); } if (t || what !== 'list' || !(s.list || s.up)) await (what === 'list' ? tx(d, N.list, 1) : tx(d, N.state, 0, 0x10)); if (await until(d, s, done, 4000)) return true; n = what === 'list' ? s.up?.w.length : s.set.length; note(`no ${what}${n ? `, only ${n} parts of it` : ''}`); } return false; }
   async function grow(d, k, s, im) { // adds an EQ the way Topping's app does, sent whole, then looked for in the list
     await until(d, s, () => !s.up, 1500); const old = s.list, n = old.length, now = JSON.stringify(old), x = both(im);
     let nm = `EQ${n + 1}`; for (let i = 1; old.some(e => e.name.toLowerCase() === nm.toLowerCase()); i++) nm = `EQ${n + 1}(${i})`;
@@ -490,10 +494,10 @@ const DONGLE = (() => {
       const x = both(a), y = both(b); return [0, 1].every(c => x.on[c] === y.on[c] && Math.abs(topping.db(x.pre[c]) - topping.db(y.pre[c])) < .15 && x.b[c].every((p, i) => { const q = y.b[c][i]; return p[0] === q[0] && (!p[0] || ([1, 2, 3].every(j => p[j] === q[j]) && Math.abs(p[4] - q[4]) <= 50)); }));
     },
     async meet(d) {
-      const s = { odd: 0, loads: 0, load: null, echo: new Map(), sent: new Map(), tr: [], trial: null, from: 0, set: [], state: null, up: null, list: null, heard: 0, beat: Date.now(), on: e => hear(s, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)) }; links.set(d, s); d.addEventListener('inputreport', s.on);
-      await tx(d, N.hello, 2); await nap(100); await tx(d, N.list, 1); await nap(100); return s;
+      const s = { hi: false, armed: false, odd: 0, loads: 0, load: null, echo: new Map(), sent: new Map(), tr: [], trial: null, from: 0, set: [], state: null, up: null, list: null, heard: 0, beat: Date.now(), on: e => hear(s, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)) }; links.set(d, s); d.addEventListener('inputreport', s.on);
+      return s;
     },
-    async names(d, k) { const s = await topping.meet(d); if (await until(d, s, () => s.list, 2500)) api.have[k] = s.list.map(e => e.name); }, // what its EQs are called. Only reads
+    async names(d, k) { const s = await topping.meet(d); if (await want(d, s, 'settings', () => s.state) && s.state[AWAKE] && await want(d, s, 'list', () => s.list)) api.have[k] = s.list.map(e => e.name); }, // what its EQs are called
     async start(d, k, slot, wake, add) {
       const s = await topping.meet(d);
       if (!await want(d, s, 'settings', () => s.state)) throw fault(s.strange ? `This ${name(k)} describes itself in a way I don’t know, so I left it alone. Nothing was changed.` : old(s) ? `This ${name(k)} has firmware ${vNo(s.ver)}, and setting its EQ from a browser needs V0.46 or newer. Get the update from Topping’s support page, then try again. Nothing was changed.` : `The ${name(k)} didn’t answer. Wake it if it’s in standby. It also needs firmware V0.46 or newer. Nothing was changed.`);
@@ -506,17 +510,16 @@ const DONGLE = (() => {
       if (wake && await asks()) { // Topping's page left it trying an EQ out, and nothing written then is kept. End that the way the page does
         for (const [i, v] of [s.trial.was << 8, 0, 0].entries()) await tx(d, N.trial, v, 0x20, 3, i); await nap(40); over = true; if (await asks()) note('still trying an EQ out');
       }
-      if (wake && (s.added || over || s.state[SLOT] !== slot)) { await turn(d, slot); await still(d, s, 600); if (!await want(d, s, 'settings', () => s.state[SLOT] === slot)) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); } // what follows is written to the slot it's on
+      if (wake && (s.added || over || s.state[SLOT] !== slot)) { if (!await topping.settle(d, s, slot)) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); } // what follows is written to the slot it's on
       let woke = false; if (wake && !s.state[ON]) { // on before anything is written, in the order Topping's page uses. Written while off, a real one took it all, then had its old preamp, switches and bands back once it was on
         const was = JSON.stringify(s.list[slot]); await tx(d, N.on, 1); await nap(250); if (!await want(d, s, 'settings', () => s.state[ON])) throw fault(`The ${name(k)}’s PEQ is switched off and didn’t switch on. Switch PEQ on from its own menu and push again. Nothing was changed.`);
         s.list = s.up = null; if (!await want(d, s, 'list', () => s.list)) throw fault(`The ${name(k)} didn’t send its EQs. Nothing was changed.`); woke = true; note('switched its EQ on' + (JSON.stringify(s.list[slot]) === was ? '' : ', and that changed it from ' + was));
       }
       return { off: !s.state[ON], added: s.added, woke };
     },
-    async read(d, k, slot) { // it sends every EQ in turn, so stop listening once ours has come
-      const s = links.get(d), here = () => s.list ? s.list[slot] : s.up?.w.length >= 78 * (slot + 1) ? eqAt(s.up.w, slot) : null;
-      if (!await want(d, s, 'list', here)) throw fault(`The ${name(k)} didn’t send its EQs back.`);
-      const raw = here(), l = raw.b[0]; return { dev: k, slot, pre: raw.on[0] ? raw.pre[0] : LEVEL[0], bands: l.slice(0, l[10][0] ? 11 : 10).map(b => raw.on[0] ? b : [0, ...b.slice(1)]), raw };
+    async read(d, k, slot) {
+      const s = links.get(d); if (!await want(d, s, 'list', () => s.list)) throw fault(`The ${name(k)} didn’t send its EQs back.`);
+      const raw = s.list[slot], l = raw.b[0]; return { dev: k, slot, pre: raw.on[0] ? raw.pre[0] : LEVEL[0], bands: l.slice(0, l[10][0] ? 11 : 10).map(b => raw.on[0] ? b : [0, ...b.slice(1)]), raw };
     },
     async write(d, k, im, now) { // the app's order and pauses, but turned down first and up last, so the change never gets louder than either EQ
       const s = links.get(d), x = both(im), send = (c, n) => { s.sent.set(c, n >>> 0); return tx(d, c, n); }, v = p => p || LEVEL[0], low = x.pre.map((p, c) => Math.min(v(p), v(both(now).pre[c]))), pre = p => [[0x9C01, p[0]], [0x9C02, x.on[0]], [0x9C03, p[1]], [0x9C04, x.on[1]]];
@@ -526,34 +529,23 @@ const DONGLE = (() => {
       if (x.pre.some((p, c) => v(p) !== low[c])) { for (const [cmd, n] of pre(x.pre)) await send(cmd, n); await nap(85); }
       const got = () => [...s.sent].filter(([c, n]) => s.echo.get(c) === n).length; await until(d, s, () => got() === s.sent.size, 500); s.took = got() / s.sent.size; note(`< repeated ${got()} of ${s.sent.size} values`);
     },
-    // A real one plays what it's sent, and even lists it, but loads its own stored EQ again whenever a page says hello. So say hello again and see what's left.
-    // Ending the session, staying connected for 12 s and sending each value by itself first, as Topping's page does, changed nothing on a real one
-    async again(d, k, want) {
-      const s = links.get(d); await until(d, s, () => !s.up, 1500); await d.close(); await nap(120);
-      for (let t = 0; !d.opened; t++) try { await d.open(); } catch { if (t > 7) throw fault(`The ${name(k)} didn’t come back after the EQ was written. Plug it in again and choose Check what’s on it.`); await nap(500); }
-      s.state = s.trial = s.list = s.up = null; s.odd = 0; await tx(d, N.hello, 2); await nap(100);
-      for (const [cmd, type] of [[N.state, 0x10], [0x710F, 0x20], [0x7145, 0x10], [N.trial, 0x10], [0x1201, 0x10], [N.ver, 0x10], [0x1204, 0x10], [0x1206, 0x10]]) await tx(d, cmd, 0, type);
-      await nap(200); const im = await topping.read(d, k, want.slot); note(`< on hello it sent ${s.odd} values unlike ours`); return im;
-    },
-    /* The one time an EQ outlived a new connection, the DX9 had loaded another EQ (it marks that itself), gone back, been sent its EQ whole, and been left alone for
-       6 s. So do all of that. Asking for another EQ without making it load, renaming the EQ, sending the left and right mode again and waiting a minute changed nothing. */
-    async commit(d, k, s, want) {
-      const slot = want.slot, to = (s.list || []).map((e, i) => ({ i, own: +(e.made > 0), pre: Math.max(...e.pre) })).filter(e => e.i !== slot).sort((a, b) => a.own - b.own || a.pre - b.pre)[0]; // a built-in one says when it's loaded. The quietest of them
-      if (!to) { note('no other EQ to switch to'); return; }
-      s.loads = 0; note(`> switch to EQ${to.i + 1}`); await turn(d, to.i); if (!await until(d, s, () => s.loads, 3000)) note(`it didn’t say it loaded EQ${to.i + 1}`); await still(d, s, 1000); // it sends it twice
-      for (let t = 0; ; t++) { // what's written goes to the slot it's on, so be sure of that first
-        note(`> back to EQ${slot + 1}`); await turn(d, slot); await still(d, s, 1000); s.state = null; await tx(d, N.state, 0, 0x10); if (await until(d, s, () => s.state, 4000) && s.state[SLOT] === slot) break;
-        if (t > 1) throw fault(`The ${name(k)} didn’t switch back to EQ${slot + 1}. Pick EQ${slot + 1} from its own menu.`);
+    async settle(d, s, slot, again) { // takes the load a list leaves waiting, by way of a built-in EQ, and ends on this slot. again: writes its EQ once more, should a load land on it after all
+      await until(d, s, () => !s.up, 1500); const l = s.list || [], cur = s.state?.[SLOT] ?? slot, own = i => l[i]?.made > 0; if (!l.length) return true;
+      const by = !own(cur) ? cur : l.map((e, i) => ({ i, pre: Math.max(...e.pre) })).filter(e => !own(e.i) && e.i !== slot).sort((a, b) => a.pre - b.pre)[0]?.i; // the one that's on, if it's built in, so nobody hears it. Or else the quietest
+      if (by === undefined) note('no built-in EQ to switch to');
+      for (let t = 0; t < 3; t++) {
+        if (by !== undefined && by !== slot) { s.loads = 0; note(`> switch to EQ${by + 1}`); await turn(d, by); if (!await until(d, s, () => s.loads, 3000)) note(`it didn’t say it loaded EQ${by + 1}`); await still(d, s, 500); } // it can send it twice, and the second mustn't find another EQ on
+        s.loads = s.odd = 0; note(`> switch to EQ${slot + 1}`); await turn(d, slot); await still(d, s, 500); s.state = null; if (!await want(d, s, 'settings', () => s.state) || s.state[SLOT] !== slot) continue;
+        if (!again || !(own(slot) ? s.loads : s.odd)) return true; note('a load landed on it'); await again();
       }
-      await topping.write(d, k, want, want);
+      return s.state?.[SLOT] === slot && !again;
     },
     async kept(d, k, want, now, { step, hurry }) {
-      const s = links.get(d), live = { ...want, live: true }, soon = async ms => await until(d, s, () => hurry?.(), ms) && (note('not waiting to see if it’s kept'), true); if (s.took && s.took < 1) return null;
-      step('It’s playing. Making sure it’s kept…'); if (await soon(2500) || api.way === 'none') return live;
-      step('Switching to another EQ and back, so it’s stored. You’ll hear the other one for a moment…'); await topping.commit(d, k, s, want); if (s.took && s.took < 1) return null;
-      step('Giving it a few seconds to store it…'); if (await soon(6000)) return live;
-      step('Reconnecting to see if it stayed…'); let im; for (let t = 1; t <= 2; t++) { im = await topping.again(d, k, want); if (!same(im, want)) { note(`not kept${t > 1 ? ' the second time' : ''}. It has ` + brief(im.raw)); break; } if (t > 1) { api.way = 'commit'; note('kept'); return im; } } // a real one has kept an EQ through one connection and lost it at the next
-      if (!s.took) return null; api.way = 'none'; await topping.write(d, k, want, im); return live;
+      const s = links.get(d); if (s.took && s.took < 1) return null;
+      step('It’s playing. Making sure it’s kept…'); if (await until(d, s, () => hurry?.(), 1500)) { note('not waiting to see if it’s kept'); s.armed = false; return { ...want, live: true }; } // the next push starts with a list and settles that
+      s.list = s.up = null; const im = await topping.read(d, k, want.slot); if (!same(im, want)) return im;
+      step('Switching to another EQ and back, so it stays. You may hear the other one for a moment…'); if (await topping.settle(d, s, want.slot, () => topping.write(d, k, want, want))) { note('kept'); return im; }
+      if (s.state?.[SLOT] !== want.slot) throw fault(`The ${name(k)} didn’t switch back to EQ${want.slot + 1}. Pick EQ${want.slot + 1} from its own menu.`); return { ...want, live: true };
     },
     async finish(d, k, slot) { // asks what it's playing now, and switches its EQ on once ours is in place
       const s = links.get(d), was = s.state; s.state = null; await want(d, s, 'settings', () => s.state); s.state ||= was;
@@ -561,7 +553,9 @@ const DONGLE = (() => {
       if (s.state[ON]) return false; await tx(d, N.on, 1); await nap(250); if (await want(d, s, 'settings', () => s.state[ON])) return true;
       throw fault(`The EQ is saved on the ${name(k)}, but its PEQ is switched off and didn’t switch on. Switch PEQ on from its own menu.`);
     },
-    end(d) { const s = links.get(d); if (s) d.removeEventListener('inputreport', s.on); links.delete(d); },
+    async end(d) { // never leaves a load waiting
+      const s = links.get(d); if (!s) return; try { if (s.armed && s.state?.[AWAKE]) { const i = s.state[SLOT], e = s.list?.[i]; await topping.settle(d, s, i, e && !s.sent.size ? () => topping.write(d, null, { slot: i, raw: e }, { raw: e }) : null); } } catch {} finally { d.removeEventListener('inputreport', s.on); links.delete(d); }
+    },
   };
 
   /* ---- what the page uses ---- */
@@ -598,16 +592,16 @@ const DONGLE = (() => {
       now = await read(d, k, im.slot); if (recent?.id === k + im.slot && Date.now() - recent.at < 30000) now = recent.im; recent = null; const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}) }; await backup?.(added ? image(k, [], 0, im.slot) : now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
-        step('Reading it back…'); const was = now; now = of(k).kept ? await of(k).kept(d, k, want, was, { step, hurry }) : await read(d, k, im.slot); if (!now) { now = was; continue; } if (now.live) recent = { id: k + im.slot, im: want, at: Date.now() }; if (same(now, want)) { wrote = false; note((now.live ? 'playing, not kept: ' : 'read back the same: ') + JSON.stringify(now)); if (await of(k).finish?.(d, k, im.slot)) { woke = true; if (of(k).kept && !now.live) { const s = links.get(d); s.list = s.up = null; const z = await read(d, k, im.slot); if (!same(z, want)) { note('switching it on brought back ' + JSON.stringify(z)); now = z; wrote = true; continue; } } } return { before: now, tries: t, woke, added, live: now.live }; } note('read back ' + JSON.stringify(now));
+        step('Reading it back…'); const was = now; now = of(k).kept ? await of(k).kept(d, k, want, was, { step, hurry }) : await read(d, k, im.slot); if (!now) { now = was; continue; } if (now.live) recent = { id: k + im.slot, im: want, at: Date.now() }; if (same(now, want)) { wrote = false; note((now.live ? 'playing, not kept: ' : 'read back the same: ') + JSON.stringify(now)); if (await of(k).finish?.(d, k, im.slot)) { woke = true; if (of(k).kept && !now.live) { const s = links.get(d); s.list = s.up = null; const z = await read(d, k, im.slot); if (same(z, want)) await of(k).settle(d, s, im.slot, () => of(k).write(d, k, want, want)); else { note('switching it on brought back ' + JSON.stringify(z)); now = z; wrote = true; continue; } } } return { before: now, tries: t, woke, added, live: now.live }; } note('read back ' + JSON.stringify(now));
       }
       throw fault(`The ${name(k)} doesn’t read back the EQ it was given, after three tries.`);
-    } catch (e) { const m = e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`, x = links.get(d)?.added; throw fault(x ? m.replace(' Nothing was changed.', '') + ` ${x} was added, with this EQ in it.` : m, { wrote }); } finally { of(k).end?.(d); try { await d.close(); } catch {} }
+    } catch (e) { const m = e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`, x = links.get(d)?.added; throw fault(x ? m.replace(' Nothing was changed.', '') + ` ${x} was added, with this EQ in it.` : m, { wrote }); } finally { await of(k).end?.(d); try { await d.close(); } catch {} }
   }
-  async function names(k) { if (!of(k).names) return; const d = await connect(k); try { await of(k).names(d, k); } finally { of(k).end?.(d); try { await d.close(); } catch {} } }
+  async function names(k) { if (!of(k).names) return; const d = await connect(k); try { await of(k).names(d, k); } finally { await of(k).end?.(d); try { await d.close(); } catch {} } }
   async function check(k, slot) { // only reads, and leaves the device on the preset it was playing
     const d = await connect(k), F = DEV[k].kind === 'fiio';
     try { const { was, off } = await of(k).start?.(d, k, slot) || {}, im = await read(d, k, slot); if (F && was !== slot) await set(d, DEV[k], C.slot, [was], 300); note('holds ' + JSON.stringify(im)); return off ? { ...im, off } : im; }
-    catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`); } finally { of(k).end?.(d); try { await d.close(); } catch {} }
+    catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`); } finally { await of(k).end?.(d); try { await d.close(); } catch {} }
   }
   return Object.assign(api, { ready: () => typeof navigator !== 'undefined' && !!navigator.hid, here, allow, watch, image, same, describe, quiet, put, check, names, coefficients, crc8 });
 })();
@@ -3273,7 +3267,7 @@ function pushNow() { // clicking a preset while the last one is still being writ
   const n = named(ver()), p = calc(ver()).pre; return run(() => put1(image(), !S.flat ? `“${n}” is on the ${where()}.` : S.even && p ? `The ${where()} is flat, at the same volume as “${n}” (${db(p)} dB).` : `The ${where()} is flat, at full volume.`, S.flat ? 'flat' : ver().id));
 }
 function learn() { for (const k in DONGLE.have) S.have = { ...S.have, [k]: DONGLE.have[k] }; keep(); }
-const met = new Set(); // whose EQ names have been asked for since it was plugged in
+const met = new Set(Object.keys(S.have || {})); // whose EQ names are known. Asking a DX9 Discrete makes it play another EQ for a moment, so not each time the page opens, only once it has been unplugged. A push or a check asks anyway
 async function meet(k) { met.add(k); busy = true; pushUI(); try { await DONGLE.names(k); } catch {} busy = false; learn(); pushUI(); if (again) { again = false; return pushNow(); } }
 function use(k) { if (S.dev === k) return pushUI(); S.dev = k; keep(); pushUI(true); show(); }
 async function sense() { // follow whatever is plugged in
@@ -3286,7 +3280,7 @@ async function put1(im, done, vid) {
   const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
   try {
     const r = await DONGLE.put(im, { add: slotIs()?.add, hurry: () => again, step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); delete hold[k]; } }); // a half-written EQ never replaces the good copy
-    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(r.live && !again ? `It’s playing on the ${where()}, but it won’t stay there. The old EQ comes back when Topping Home connects, or when this page does.` : done + (r.woke ? ' Its EQ was switched off, so I switched it on.' : '') + (r.added ? ` I added ${r.added} for it.` : ''), r.live && !again ? 'err' : 'good'); $('det').hidden = !r.live || again; if (seen) know(im);
+    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(r.live && !again ? `It’s playing on the ${where()}, but it may not stay there. The device kept loading one of its built-in EQs over it. Push again, and if that doesn’t help, copy the details.` : done + (r.woke ? ' Its EQ was switched off, so I switched it on.' : '') + (r.added ? ` I added ${r.added} for it.` : ''), r.live && !again ? 'err' : 'good'); $('det').hidden = !r.live || again; if (seen) know(im);
   } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or choose Undo push in the device menu.`) : e; }
 }
 const where = () => EQ.DEVICES[S.dev].name + (slotIs() ? ', ' + slotIs().name : '');
