@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dongle EQ: listen to a DX9 Discrete</title>
+<style>
+  :root { color-scheme: light dark; --ink: #2a2622; --soft: #6f675e; --line: #d9d2c8; --bg: #f6f2ec; --card: #fffdf9; --go: #7a5a2e; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #ece6dc; --soft: #a79f93; --line: #3d3832; --bg: #1c1a17; --card: #25221e; --go: #c9a468; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  p { margin: .5rem 0; } .soft { color: var(--soft); }
+  ol { padding-left: 1.3rem; } li { margin: .3rem 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: 1.2rem 0 .6rem; }
+  button { font: inherit; padding: .55rem 1rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button.go { background: var(--go); border-color: var(--go); color: var(--bg); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  #say { min-height: 1.5rem; }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: .8rem; margin: .6rem 0 0; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; max-height: 55vh; overflow: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Listen to a DX9 Discrete</h1>
+  <p class="soft">This page only listens. It never sends anything to the DX9, so it can’t change it. It writes down what the DX9 says while Topping Home talks to it.</p>
+  <ol>
+    <li>Close every other Dongle EQ tab and every Topping Home tab.</li>
+    <li>Keep this page in a window of its own, so it stays visible.</li>
+    <li>Press <b>Start listening</b>, and choose the DX9 if the browser asks.</li>
+    <li>Open Topping Home in another window and connect.</li>
+    <li>Select EQ1, then select the EQ you want to keep, such as Arta.</li>
+    <li>Switch one of its bands off, then on again. Save if it asks.</li>
+    <li>Refresh Topping Home and connect again.</li>
+    <li>Come back here, press <b>Copy</b>, and paste what it copied.</li>
+  </ol>
+  <div class="bar">
+    <button class="go" id="go">Start listening</button>
+    <button id="copy" disabled>Copy</button>
+    <span id="say" role="status"></span>
+  </div>
+  <pre id="out" hidden></pre>
+</main>
+<script>
+// What a DX9 Discrete says, written down. Nothing here sends to it.
+const Listen = (() => {
+  const hex = n => (n >>> 0).toString(16), METER = [0x7130, 0x7131, 0x7144], BEAT = 0x7134;
+  let lines, cur, t0, n, meters, empty, up, made, set, last, dropped;
+  const reset = at => { lines = []; cur = null; t0 = at; n = meters = empty = dropped = 0; up = made = null; set = []; last = {}; };
+  const stamp = t => ((t - t0) / 1000).toFixed(2).padStart(8), add = (t, text, kind) => { if (lines.length >= 4000) { dropped++; return null; } cur = { t, text, kind, k: 1 }; lines.push(cur); return cur; };
+  const token = (t, text) => { if (cur && cur.kind === 'f' && t - cur.end < 80 && cur.k < 16) { cur.text += ' ' + text; cur.k++; } else add(t, text, 'f'); if (cur) cur.end = t; };
+  // one stored EQ, from the 78 numbers it sends or the 74 a page writes. Anything in a place that is normally empty is shown too
+  const eq = a => {
+    const ch = a.slice(0, 4).flatMap(x => [x & 255, x >> 8 & 255, x >> 16 & 255, x >>> 24]), band = p => [a[p] & 255, a[p] >> 8 & 255, a[p] << 8 >> 24, a[p + 1], a[p + 2]], b = [8, 41].map(o => Array.from({ length: 11 }, (_, i) => band(o + 3 * i)));
+    const odd = []; for (const o of [8, 41]) for (let i = 0; i < 11; i++) if (a[o + 3 * i] >>> 24) odd.push(`${o + 3 * i}:${hex(a[o + 3 * i])}`); a.slice(74).forEach((x, i) => x && odd.push(`${74 + i}:${hex(x)}`));
+    return JSON.stringify({ name: String.fromCharCode(...ch.slice(0, 15)).split('\0')[0].replace(/[^ -~]/g, '?'), count: ch[15], on: [a[4], a[6]], pre: [a[5], a[7]], b: JSON.stringify(b[0]) === JSON.stringify(b[1]) ? b[0] : b, ...(odd.length ? { odd } : {}) });
+  };
+  function frame(b, t) {
+    if (b.every(x => !x)) { empty++; return; }
+    const o = b[0] === 0x22 && b[1] === 0x33 ? 0 : b[1] === 0x22 && b[2] === 0x33 ? 1 : -1; n++;
+    if (o < 0 || b[o + 13] !== 0x66 || b[o + 14] !== 0x77) return token(t, '?' + [...b].map(x => x.toString(16).padStart(2, '0')).join(''));
+    const type = b[o + 2], of = b[o + 3], i = b[o + 4], cmd = b[o + 5] << 8 | b[o + 6], v = (b[o + 7] << 24 | b[o + 8] << 16 | b[o + 9] << 8 | b[o + 10]) >>> 0, c = hex(cmd), kind = type === 0x20 ? '' : hex(type) + ':';
+    if (METER.includes(cmd)) { meters++; return; }
+    if (cmd === BEAT) { if (cur && cur.kind === 'b') { cur.k++; cur.end = t; cur.text = `heartbeat ×${cur.k}, the last at ${stamp(t).trim()}`; } else { add(t, 'heartbeat', 'b'); if (cur) cur.end = t; } return; }
+    if (cmd === 0x1106 && of === 2) { if (i === 0) { up = { n: v, w: [], head: null, t }; return; } if (i === 1 && up && up.head === null) { up.head = v; if (!up.n) { add(t, `${kind}list of 0 EQs, second number ${hex(v)}`, 'l'); up = null; } return; } }
+    if (cmd === 0x1106 && of === 78 && up && up.head !== null && i === up.w.length % 78) {
+      up.w.push(v); if (up.w.length < 78 * up.n) return; const same = [];
+      add(up.t, `${kind}list of ${up.n} EQs, second number ${hex(up.head)}, took ${((t - up.t) / 1000).toFixed(2)} s`, 'l');
+      for (let j = 0; j < up.n; j++) { const s = eq(up.w.slice(78 * j, 78 * j + 78)); if (last[j] === s) same.push('EQ' + (j + 1)); else add(t, `  EQ${j + 1} ${s}`, 'l'); last[j] = s; }
+      if (same.length) add(t, '  as before: ' + same.join(' '), 'l'); up = null; return;
+    }
+    if (cmd === 0x1106) { if (up) add(t, `list broken off after ${up.w.length} numbers`, 'l'); up = null; }
+    if (cmd === 0x110B && of === 74) { if (i === 0) made = { w: [], t }; if (made && i === made.w.length) { made.w.push(v); if (made.w.length === 74) { add(made.t, `${kind}new EQ ${eq([...made.w, 0, 0, 0, 0])}`, 'l'); made = null; } return; } made = null; }
+    if (cmd === 0x710C && of === 56) { if (i < 2 && (i === 0 || !set.length)) set = [v]; else set.push(v); if (set.length === 56) { add(t, `${kind}settings ${set.map(hex).join(' ')}`, 'l'); set = []; } return; }
+    token(t, `${kind}${c}${of === 1 && i === 1 ? '' : `[${i}/${of}]`}=${hex(v)}`);
+  }
+  const note = (t, text) => add(t, text, 'n');
+  const text = head => [...head, `heard ${n} messages; not listed: ${meters} level-meter, ${empty} empty` + (dropped ? `, ${dropped} lines past the limit` : ''), ...lines.map(l => stamp(l.t) + ' ' + l.text)].join('\n');
+  reset(0);
+  return { reset, frame, note, text, size: () => n };
+})();
+if (typeof document !== 'undefined') (() => {
+  const $ = id => document.getElementById(id), say = s => { $('say').textContent = s; }, is = d => d.vendorId === 0x152A && d.productId === 0x8750, open = new Set(); let head = [], shown = 0, later = 0, was = '';
+  const show = force => { const now = performance.now(); if (!force && now - shown < 300) { later ||= setTimeout(() => { later = 0; show(true); }, 350); return; } shown = now; const o = $('out'), t = Listen.text(head).split('\n').slice(-400).join('\n'); if (t === was) return; was = t; o.hidden = false; o.textContent = t; o.scrollTop = o.scrollHeight; }; // the last of a burst is shown too
+  const on = e => { Listen.frame(new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength), performance.now()); show(); };
+  if (!navigator.hid) { say('This needs Chrome or Edge on a computer.'); $('go').disabled = true; return; }
+  navigator.hid.addEventListener('disconnect', e => { if (open.has(e.device)) { open.delete(e.device); Listen.note(performance.now(), 'the DX9 was unplugged or went away'); show(true); } });
+  $('go').onclick = async () => {
+    try {
+      let ds = (await navigator.hid.getDevices()).filter(is); if (!ds.length) ds = (await navigator.hid.requestDevice({ filters: [{ vendorId: 0x152A, productId: 0x8750 }] })).filter(is);
+      if (!ds.length) return say('No DX9 was chosen.');
+      Listen.reset(performance.now()); let n = 0;
+      for (const d of ds) { if (open.has(d)) { n++; continue; } try { if (!d.opened) await d.open(); d.addEventListener('inputreport', on); open.add(d); n++; } catch {} }
+      if (!n) return say('The browser couldn’t open the DX9. Unplug it, plug it back in, and try again.');
+      head = ['Dongle EQ listening log', navigator.userAgent, `${ds[0].productName} ${ds[0].vendorId.toString(16)}:${ds[0].productId.toString(16)}, listening on ${n} of ${ds.length}`];
+      Listen.note(performance.now(), 'listening'); $('copy').disabled = false; $('go').textContent = 'Start again'; say('Listening. Now use Topping Home.'); show(true);
+    } catch (e) { say(e.name === 'NotFoundError' ? 'No DX9 was chosen.' : 'That didn’t work: ' + e.message); }
+  };
+  $('copy').onclick = async () => { const t = Listen.text(head); show(true); try { await navigator.clipboard.writeText(t); say(`Copied ${t.split('\n').length} lines.`); } catch { const o = $('out'); o.textContent = t; getSelection().selectAllChildren(o); say('Couldn’t copy by itself. The text is selected: press Ctrl+C.'); } };
+})();
+if (typeof module !== 'undefined') module.exports = Listen;
+</script>
+</body>
+</html>
