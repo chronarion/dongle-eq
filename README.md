@@ -31,7 +31,7 @@ Your collection is saved in that browser only. Use Export and Import in the "…
 
 The Protocol Max has been tried on a real unit. The others have only been tested against simulated dongles and published recordings. The BTR25's EQ comes switched off, so the first push switches it on.
 
-The DX9 Discrete needs [firmware V0.46](https://www.toppingaudio.com/download/dx9-discrete-version-v0-46-firmware-update) or newer and has to be awake. A real one on V0.38 lists its EQs but never sends its settings, so the page tells you to update and writes nothing. Its EQ works up to 192 kHz PCM, and its preamp stops at −12 dB. Support comes from other people's study of Topping's own web app, and nobody has reported a push to a real one.
+The DX9 Discrete needs [firmware V0.46](https://www.toppingaudio.com/download/dx9-discrete-version-v0-46-firmware-update) or newer and has to be awake. A real one on V0.38 lists its EQs but never sends its settings, so the page tells you to update and writes nothing. It can hold up to 10 EQs and may have fewer. The menu next to the push button lists the ones it has, by name, and its last line adds another. A push changes what's in an EQ but not its name. Its EQ works up to 192 kHz PCM, and its preamp stops at −12 dB. Support comes from other people's study of Topping's own web app, and a push to a real one hasn't been confirmed.
 
 The dongle menu, under the headphone, also has:
 

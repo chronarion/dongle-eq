@@ -56,7 +56,7 @@ main{display:grid;gap:16px;grid-template-columns:330px minmax(0,1fr);align-items
 #tip{position:absolute;top:8px;pointer-events:none;background:#231c17f2;border:1px solid #4a3c32;border-radius:10px;padding:8px 12px;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
 #bar{display:flex;flex-wrap:wrap;gap:14px 34px;align-items:end;margin-top:12px;padding-top:16px;border-top:1px solid var(--line)}
 #bar b{display:block;font:400 31px/1 var(--disp)}#bar b small{font-size:17px;color:var(--mute);margin-left:4px}#bar div>span{font-size:14px;color:var(--mute);display:block;margin-top:5px}
-#push{margin-left:auto;display:flex;gap:10px;align-items:center}#go{min-height:50px;min-width:216px;padding-inline:20px;font-size:16px}#bar>div:not(#push){min-width:88px}#slotW select{min-height:50px;width:112px}
+#push{margin-left:auto;display:flex;gap:10px;align-items:center}#go{min-height:50px;min-width:216px;padding-inline:20px;font-size:16px}#bar>div:not(#push){min-width:88px}#slotW select{min-height:50px;width:112px}#slotW .wide{width:170px}
 #msg{display:grid;gap:8px;margin-top:12px}#pst{min-height:1.45em}.plan #pst:empty{display:none}#ctl>p{grid-column:1/-1}#pst.good{color:#5cc7b8}
 #on{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;margin:0;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px}
 #ctl{padding:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px 24px;align-items:start}
@@ -262,7 +262,7 @@ function list() {
   if (busyAt) [...$('list').querySelectorAll('.pick')].find(b => b.dataset.v === busyAt)?.focus({ preventScroll: true });
   if (naming) { $('nm').focus(); $('nm').select(); }
 }
-function pick(id) { naming = null; S.flat = id === 'flat'; if (!S.flat) S.sel[cur.id || 'ex'] = id; keep(); show(); if (S.auto) pushNow(); }
+function pick(id) { naming = null; S.flat = id === 'flat'; if (!S.flat) S.sel[cur.id || 'ex'] = id; keep(); show(); if (S.auto && !(live && slotIs()?.add)) pushNow(); }
 $('list').onclick = e => {
   const b = e.target.closest('button'); if (b?.dataset.v) pick(b.dataset.v);
 };
@@ -274,7 +274,7 @@ const rename = () => { if (!naming || !$('nm')) return; const t = $('nm').value.
 $('list').addEventListener('submit', e => { e.preventDefault(); rename(); });
 $('list').addEventListener('focusout', e => { if (e.target.id === 'nm') setTimeout(rename); });
 $('list').addEventListener('keydown', e => { if (e.target.id === 'nm' && e.key === 'Escape') { e.target.value = named(ver()); rename(); } });
-$('list').onchange = e => { if (e.target.id !== 'even') return; S.even = e.target.checked; keep(); work(); $('even').focus({ preventScroll: true }); if (S.flat && S.auto) pushNow(); };
+$('list').onchange = e => { if (e.target.id !== 'even') return; S.even = e.target.checked; keep(); work(); $('even').focus({ preventScroll: true }); if (S.flat && S.auto && !(live && slotIs()?.add)) pushNow(); };
 $('auto').onchange = e => { S.auto = e.target.checked; keep(); };
 $('newV').onclick = () => { const { name, ...v } = ver(), n = { ...v, id: nid(), at: Date.now() }; store(ver()); store(n); S.sel[cur.id || 'ex'] = n.id; S.flat = false; keep(); show(); $('tgt').focus({ preventScroll: true }); };
 
@@ -343,17 +343,21 @@ function how() {
 /* ---- the dongle ---- */
 let busy = false, again = false, here = [], saved = {}; const hold = {}; // saved: per dongle and slot, the EQ before the last push (prev) and before the first (orig). hold: what we know is on it now
 try { saved = JSON.parse(localStorage.getItem('dongle-eq-backups')) || {}; } catch {}
-const slotOf = () => DONGLE.DEV[S.dev].slots ? S.slot?.[S.dev] ?? DONGLE.DEV[S.dev].slots[0].id : 0, bk = () => S.dev + ':' + slotOf(), say = (m, c = '') => { $('pst').textContent = m; $('pst').className = c || 'note'; };
+const slots = () => { // what its slot menu offers. S.have: the names of the EQs on a device that can have fewer than its slots
+  const l = DONGLE.DEV[S.dev].slots, h = S.have?.[S.dev]; if (!l || !h) return l; const own = (n, i) => n && ![l[i].name.toLowerCase(), 'devconfig' + (i + 1)].includes(n.toLowerCase());
+  return [...l.slice(0, h.length).map((x, i) => ({ ...x, label: own(h[i], i) ? `${x.name}: ${h[i]}` : x.name })), ...l.slice(h.length, h.length + 1).map(x => ({ ...x, label: `Add ${x.name}`, add: true }))];
+};
+const slotIs = () => { const l = slots(), id = S.slot?.[S.dev]; return !l ? null : l.find(x => x.id === id) || (id === undefined ? l[0] : l.at(-1)); }, slotOf = () => slotIs()?.id ?? 0, bk = () => S.dev + ':' + slotOf(), say = (m, c = '') => { $('pst').textContent = m; $('pst').className = c || 'note'; };
 function pushUI(clear) {
   const d = EQ.DEVICES[S.dev], on = here.includes(S.dev), v = vals(cur); $('dgS').textContent = !live ? `${d.bands} bands` : on ? 'Plugged in' : 'Not connected'; $('dgS').className = live ? 'plug' + (on ? ' yes' : '') : '';
   for (const x of $('devs').children) { const y = here.includes(x.dataset.d), s = x.querySelector('.plug'); x.disabled = busy; s.hidden = !y; s.textContent = 'Plugged in'; s.classList.toggle('yes', y); }
   $('dgN').hidden = live; $('dgN').textContent = USB ? 'To write to a device, open this page in Chrome or Edge on a computer.' : 'This copy is for planning. The web version writes to the device.';
-  document.body.classList.toggle('plan', !live); $('push').hidden = $('autoW').hidden = !live; if (!live) return; $('auto').checked = S.auto; const sl = DONGLE.DEV[S.dev].slots, b = saved[bk()], h = hold[bk()];
-  $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${x.name}</option>`).join(''); if (sl) $('slot').value = slotOf();
+  document.body.classList.toggle('plan', !live); $('push').hidden = $('autoW').hidden = !live; if (!live) return; $('auto').checked = S.auto; const sl = slots(), plus = slotIs()?.add, b = saved[bk()], h = hold[bk()];
+  $('slotW').hidden = !sl; $('slot').innerHTML = (sl || []).map(x => `<option value="${x.id}">${esc(x.label || x.name)}</option>`).join(''); $('slot').classList.toggle('wide', DONGLE.DEV[S.dev].kind === 'topping'); if (sl) $('slot').value = slotOf();
   let same = false; if (on && v && h) try { same = DONGLE.same(h.im, image()); } catch {}
-  $('go').textContent = !on ? here.length ? `Connect ${d.name}` : 'Connect device' : same ? 'Push again' : h && v && h.vid === (S.flat ? 'flat' : ver().id) ? 'Push changes' : `Push to ${d.name}`; $('go').className = same ? '' : 'main'; $('go').disabled = busy || (on && !v);
+  $('go').textContent = !on ? here.length ? `Connect ${d.name}` : 'Connect device' : plus ? `Add ${slotIs().name} and push` : same ? 'Push again' : h && v && h.vid === (S.flat ? 'flat' : ver().id) ? 'Push changes' : `Push to ${d.name}`; $('go').className = same ? '' : 'main'; $('go').disabled = busy || (on && !v);
   $('chk').hidden = !on; $('other').hidden = !on; $('chk').disabled = $('undoP').disabled = $('orig').disabled = $('slot').disabled = $('other').disabled = busy;
-  $('undoP').hidden = !on || !b?.prev; $('orig').hidden = !on || !b?.orig || DONGLE.same(b.orig, b.prev);
+  $('undoP').hidden = !on || plus || !b?.prev; $('orig').hidden = !on || plus || !b?.orig || DONGLE.same(b.orig, b.prev);
   if (clear) { say(''); $('on').hidden = true; } if (R && v) draw();
 }
 const eqOf = v => { const r = calc(v); return DONGLE.image(S.dev, r.fs, r.pre, slotOf()); };
@@ -363,26 +367,29 @@ const flat = () => { // takes the EQ off, and only that: never a factory reset
 };
 const image = () => !S.flat ? eqOf(ver()) : S.even ? DONGLE.quiet(flat(), eqOf(ver())) : flat(); // flat takes the page's preamp, not the one already in that slot
 const which = im => { if (!vals(cur)) return null; if (DONGLE.describe(im).fs.every(f => !f.g)) return 'flat'; return vers().find(v => { try { return DONGLE.same(im, eqOf(v)); } catch { return false; } })?.id || null; };
-async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.length = 0; pushUI(); try { await job(); } catch (e) { again = false; say(e.message, 'err'); $('det').hidden = false; } busy = false; if (vals(cur)) list(); if (again) { again = false; return pushNow(); } await sense(); }
+async function run(job) { if (busy) return; busy = true; $('on').hidden = $('det').hidden = true; if (live) DONGLE.trace.length = 0; pushUI(); try { await job(); } catch (e) { again = false; say(e.message, 'err'); $('det').hidden = false; } busy = false; learn(); if (vals(cur)) list(); if (again) { again = false; return pushNow(); } await sense(); }
 function pushNow() { // clicking a preset while the last one is still being written sends the newest click when it's done
   if (!live || !here.includes(S.dev) || !vals(cur)) return; if (busy) { again = true; return; }
   const n = named(ver()), p = calc(ver()).pre; return run(() => put1(image(), !S.flat ? `“${n}” is on the ${where()}.` : S.even && p ? `The ${where()} is flat, at the same volume as “${n}” (${db(p)} dB).` : `The ${where()} is flat, at full volume.`, S.flat ? 'flat' : ver().id));
 }
+function learn() { for (const k in DONGLE.have) S.have = { ...S.have, [k]: DONGLE.have[k] }; keep(); }
+const met = new Set(); // whose EQ names have been asked for since it was plugged in
+async function meet(k) { met.add(k); busy = true; pushUI(); try { await DONGLE.names(k); } catch {} busy = false; learn(); pushUI(); if (again) { again = false; return pushNow(); } }
 function use(k) { if (S.dev === k) return pushUI(); S.dev = k; keep(); pushUI(true); show(); }
 async function sense() { // follow whatever is plugged in
   if (!live || busy) return; let l = []; try { l = await DONGLE.here(); } catch {} if (busy) return;
   const fresh = l.filter(k => !here.includes(k)), gone = Object.keys(hold).filter(k => !l.includes(k.split(':')[0])); gone.forEach(k => delete hold[k]); here = l; if (seen && !l.includes(seen.k.split(':')[0])) seen = null; // unplugged, so it could change
-  if (fresh.length && !fresh.includes(S.dev) && (!here.includes(S.dev) || fresh.length === 1)) return use(fresh[0]);
-  pushUI(); if (gone.length && vals(cur)) list();
+  if (fresh.length && !fresh.includes(S.dev) && (!here.includes(S.dev) || fresh.length === 1)) { use(fresh[0]); return sense(); }
+  pushUI(); if (gone.length && vals(cur)) list(); for (const k of met) if (!l.includes(k)) met.delete(k); if (l.includes(S.dev) && DONGLE.DEV[S.dev].kind === 'topping' && !met.has(S.dev)) await meet(S.dev);
 }
 async function put1(im, done, vid) {
   const k = bk(), keepB = () => { try { localStorage.setItem('dongle-eq-backups', JSON.stringify(saved)); } catch {} };
   try {
-    const r = await DONGLE.put(im, { step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); delete hold[k]; } }); // a half-written EQ never replaces the good copy
-    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(done + (r.woke ? ' Its EQ was switched off, so I switched it on.' : ''), 'good'); if (seen) know(im);
+    const r = await DONGLE.put(im, { add: slotIs()?.add, step: say, backup: now => { const b = saved[k] || (saved[k] = {}); b.orig ||= now; if (!b.dirty) b.prev = now; b.dirty = true; keepB(); delete hold[k]; } }); // a half-written EQ never replaces the good copy
+    saved[k].dirty = false; keepB(); hold[k] = { im, vid: vid === undefined ? which(im) : vid }; say(done + (r.woke ? ' Its EQ was switched off, so I switched it on.' : '') + (r.added ? ` I added ${r.added} for it.` : ''), 'good'); if (seen) know(im);
   } catch (e) { if (saved[k]?.dirty && !e.wrote) { saved[k].dirty = false; keepB(); } throw e.wrote ? Error(`${e.message} It may hold only part of the EQ. Plug it back in and push again, or choose Undo push in the device menu.`) : e; }
 }
-const where = () => EQ.DEVICES[S.dev].name + (DONGLE.DEV[S.dev].slots ? ', ' + $('slot').selectedOptions[0].textContent : '');
+const where = () => EQ.DEVICES[S.dev].name + (slotIs() ? ', ' + slotIs().name : '');
 const allow = () => run(async () => { const k = await DONGLE.allow(); here = [...new Set([...here, k])]; use(k); say(`${EQ.DEVICES[k].name} connected.`, 'good'); });
 $('go').onclick = () => here.includes(S.dev) ? pushNow() : allow(); $('other').onclick = allow;
 $('undoP').onclick = () => run(() => put1(saved[bk()].prev, `The EQ from before is back on the ${where()}.`));

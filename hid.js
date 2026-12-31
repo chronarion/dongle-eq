@@ -19,7 +19,7 @@ const DONGLE = (() => {
     // Several Topping models share this USB id and use the same numbers for other things, so go by name. This one says DX9D or DX9 Discrete.
     dx9: { kind: 'topping', report: 0, pad: 16, is: d => d.vendorId === 0x152A && /DX9D/.test(d.productName.normalize('NFKC').toUpperCase().replace(/[\s_-]/g, '')), filter: { vendorId: 0x152A, productId: 0x8750 }, slots: range(0, 10, 'EQ'), pre: [-12, 0] },
   };
-  const api = { DEV, pace: 1, trace: [] }, nap = ms => new Promise(r => setTimeout(r, ms * api.pace));
+  const api = { DEV, pace: 1, trace: [], have: {} }, nap = ms => new Promise(r => setTimeout(r, ms * api.pace));
   const name = k => EQS.DEVICES[k].name, lo = x => x & 255, hi = x => (x >> 8) & 255, s16 = x => x > 32767 ? x - 65536 : x;
   const fault = (m, x) => Object.assign(new Error(m), x);
 
@@ -139,12 +139,12 @@ const DONGLE = (() => {
   /* ---- Topping: the DX9 Discrete ----
      From dacctl's study of Topping's own web app. A real one on V0.38 has answered it, but nobody has pushed to one yet, so it does only what that app
      does, writes nothing until the device has described itself the expected way, and sends only the numbers in N and the
-     0x9xxx ones that hold an EQ. Never 0x710B (factory reset), 0x712E (firmware) or 0x110A (delete). 0x1111, which the
+     0x9xxx ones that hold an EQ. 0x110B adds an EQ, and only goes out when asked for. Never 0x710B (factory reset), 0x712E (firmware) or 0x110A (delete). 0x1111, which the
      app sends when it disconnects, is left out: nobody knows what it does, and closing the app's tab doesn't send it. */
-  const N = { hello: 0x1101, list: 0x1120, up: 0x1106, ver: 0x1202, pick: 0x110E, state: 0x710C, on: 0x7132, alive: 0x7134 }, AWAKE = 0, ON = 54, SLOT = 55;
+  const N = { hello: 0x1101, list: 0x1120, up: 0x1106, ver: 0x1202, add: 0x110B, pick: 0x110E, state: 0x710C, on: 0x7132, alive: 0x7134 }, AWAKE = 0, ON = 54, SLOT = 55;
   const LEVEL = [0x2000000, 0x1C851EB, 0x196B228, 0x16A77C4, 0x1430CCB, 0x11FEB28, 0x1009B95, 0x0E4B3A2, 0x0CBD4AE, 0x0B5AA0C, 0x0A1E881, 0x091F8C2, 0x0821900]; // the app's own numbers for a preamp of 0 to −12 dB
   const links = new WeakMap(), blank = [0, 1, 0, 632, 7070], fits = w => w[AWAKE] < 2 && w[10] < 2 && w[11] < 8 && w[12] < 11 && w[9] < 199 && w[32] < 2 && w[ON] < 2 && w[SLOT] < 10;
-  const tx = (d, cmd, v, type = 0x20) => d.sendReport(0, Uint8Array.from([0x22, 0x33, type, 1, 1, hi(cmd), lo(cmd), v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255, 0, 0, 0x66, 0x77, 0]));
+  const tx = (d, cmd, v, type = 0x20, of = 1, i = 1) => d.sendReport(0, Uint8Array.from([0x22, 0x33, type, of, i, hi(cmd), lo(cmd), v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255, 0, 0, 0x66, 0x77, 0]));
   function hear(s, b) { // its answers come as long runs of numbered messages, and anything may arrive in between
     const o = b[0] === 0x22 && b[1] === 0x33 ? 0 : b[1] === 0x22 && b[2] === 0x33 ? 1 : -1; if (o < 0 || b[o + 13] !== 0x66 || b[o + 14] !== 0x77) return;
     const n = b[o + 3], i = b[o + 4], cmd = b[o + 5] << 8 | b[o + 6], v = (b[o + 7] << 24 | b[o + 8] << 16 | b[o + 9] << 8 | b[o + 10]) >>> 0;
@@ -158,28 +158,44 @@ const DONGLE = (() => {
     } else { if (cmd === N.ver) s.ver = +v.toString(16) || 0; note('< ' + hexes(b)); } // its firmware, one digit at a time: 0x38 is V0.38
   }
   const old = s => s.ver > 0 && s.ver < 46, vNo = n => 'V' + (n / 100).toFixed(2); // Topping's own web app needs V0.46 too. V0.38 sends its EQs but never its settings (seen on a real one)
-  function eqAt(w, i) { const a = w.slice(78 * i, 78 * i + 78), band = p => [+((a[p] & 255) === 1), a[p] >> 8 & 255, a[p] << 8 >> 24, a[p + 1], a[p + 2]]; return { on: [a[4], a[6]].map(x => +((x & 255) === 1)), pre: [a[5], a[7]], b: [8, 41].map(o => Array.from({ length: 11 }, (_, t) => band(o + 3 * t))) }; }
+  function eqAt(w, i) { const a = w.slice(78 * i, 78 * i + 78), band = p => [+((a[p] & 255) === 1), a[p] >> 8 & 255, a[p] << 8 >> 24, a[p + 1], a[p + 2]]; return { name: a.slice(0, 4).flatMap(x => [x & 255, x >> 8 & 255, x >> 16 & 255, x >>> 24]).slice(0, 15).map(c => String.fromCharCode(c)).join('').split('\0')[0].replace(/[^ -~]/g, '').trim(), on: [a[4], a[6]].map(x => +((x & 255) === 1)), pre: [a[5], a[7]], b: [8, 41].map(o => Array.from({ length: 11 }, (_, t) => band(o + 3 * t))) }; }
   async function until(d, s, done, ms) { // waits as long as it keeps talking
     const t0 = s.heard = Date.now(); while (!done()) { const t = Date.now(); if (t - s.heard > ms * api.pace || t - t0 > 40000 * api.pace) return false; if (t - s.beat > 5000 * api.pace) { s.beat = t; await tx(d, N.alive, 1); } await nap(20); } return true;
   }
   async function want(d, s, what, done) { for (let t = 0; t < (old(s) ? 1 : 3); t++) { if (t || what !== 'list' || !(s.list || s.up)) await (what === 'list' ? tx(d, N.list, 1) : tx(d, N.state, 0, 0x10)); if (await until(d, s, done, 4000)) return true; const n = what === 'list' ? s.up?.w.length : s.set.length; note(`no ${what}${n ? `, only ${n} parts of it` : ''}`); } return false; }
+  async function grow(d, k, s) { // adds an EQ the way Topping's app does: a copy of the one in use, sent whole, then looked for in the list
+    await until(d, s, () => !s.up, 1500); const old = s.list, n = old.length, now = JSON.stringify(old), from = old[s.state[SLOT]] || old[n - 1], x = both({ raw: from || { on: [1, 1], pre: [0, 0], b: [0, 1].map(() => Array(11).fill(blank)) } });
+    let nm = `EQ${n + 1}`; for (let i = 1; old.some(e => e.name.toLowerCase() === nm.toLowerCase()); i++) nm = `EQ${n + 1}(${i})`;
+    const b = [...nm].map(c => c.charCodeAt(0)); while (b.length < 15) b.push(0); b.push(11); const pre = x.pre.map(p => Math.min(p || LEVEL[0], LEVEL[0]));
+    const w = [0, 4, 8, 12].map(i => b[i] | b[i + 1] << 8 | b[i + 2] << 16 | b[i + 3] << 24); w.push(x.on[0], pre[0], x.on[1], pre[1]); for (const c of x.b) for (const [on, type, g, f, q] of c) w.push(on | type << 8 | (g & 255) << 16, f, q);
+    note(`> add ${nm} after ${n}`); for (const [i, v] of w.entries()) { await tx(d, N.add, v, 0x20, w.length, i); if (i % 10 === 9) await nap(20); } await nap(120);
+    for (let t = 0; t < 3; t++) { s.list = s.up = null; if (!await want(d, s, 'list', () => s.list)) throw fault(`The ${name(k)} didn’t send its EQs back after I added one. Wake it and choose Check what’s on it.`); if (s.list.length > n) break; await nap(200); } // a list it had already begun can come first
+    api.have[k] = s.list.map(e => e.name); const same = JSON.stringify(s.list.slice(0, n)) === now; if (same && s.list.length === n) throw fault(`The ${name(k)} didn’t add an EQ. Nothing was changed.`);
+    if (!same || s.list.length !== n + 1 || s.list[n].name !== nm) throw fault(`The ${name(k)}’s list of EQs isn’t what I expected after adding one, so I stopped. Look it over at home.toppingaudio.com.`); s.added = `EQ${n + 1}`;
+  }
   const both = im => { const c = b => [b[0], Math.min(5, Math.max(1, b[1])), Math.min(120, Math.max(-120, b[2])), Math.min(20000, Math.max(20, b[3])), Math.min(150000, Math.max(1000, b[4]))], r = im.raw || { on: [1, 1], pre: [im.pre, im.pre], b: [0, 1].map(() => [...im.bands, ...Array(11).fill(blank)].slice(0, 11)) }; return { ...r, b: r.b.map(l => l.map(c)) }; }; // left and right, 11 bands each. The app shows ten, so the last stays off
   const topping = {
     level: p => LEVEL[-p], db: v => { const i = LEVEL.indexOf(v); return i > 0 ? -i : v ? Math.round(200 * Math.log10(v / LEVEL[0])) / 10 || 0 : 0; },
-    band: (k, f) => [f.g ? 1 : 0, { PK: 1, LS: 4, HS: 5 }[f.type], Math.round(f.g * 10), Math.round(f.f), Math.round(f.q * 1e4)],
+    band: (k, f) => f.g ? [1, { PK: 1, LS: 4, HS: 5 }[f.type], Math.round(f.g * 10), Math.round(f.f), Math.round(f.q * 1e4)] : blank, // Topping's page lists an unused band as “off, 0 dB” unless it's exactly this
     filter: b => { const cut = b[1] === 2 || b[1] === 3; return { type: !b[0] ? 'PK' : { 1: 'PK', 4: 'LS', 5: 'HS' }[b[1]] || '?', g: b[0] ? b[2] / 10 || (cut ? .1 : 0) : 0, f: b[3], q: b[4] / 1e4 }; },
     equal(a, b) {
       const x = both(a), y = both(b); return [0, 1].every(c => x.on[c] === y.on[c] && Math.abs(topping.db(x.pre[c]) - topping.db(y.pre[c])) < .15 && x.b[c].every((p, i) => { const q = y.b[c][i]; return p[0] === q[0] && (!p[0] || ([1, 2, 3].every(j => p[j] === q[j]) && Math.abs(p[4] - q[4]) <= 50)); }));
     },
-    async start(d, k, slot, wake) {
+    async meet(d) {
       const s = { from: 0, set: [], state: null, up: null, list: null, heard: 0, beat: Date.now(), on: e => hear(s, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)) }; links.set(d, s); d.addEventListener('inputreport', s.on);
-      await tx(d, N.hello, 2); await nap(100); await tx(d, N.list, 1); await nap(100);
+      await tx(d, N.hello, 2); await nap(100); await tx(d, N.list, 1); await nap(100); return s;
+    },
+    async names(d, k) { const s = await topping.meet(d); if (await until(d, s, () => s.list, 2500)) api.have[k] = s.list.map(e => e.name); }, // what its EQs are called. Only reads
+    async start(d, k, slot, wake, add) {
+      const s = await topping.meet(d);
       if (!await want(d, s, 'settings', () => s.state)) throw fault(s.strange ? `This ${name(k)} describes itself in a way I don’t know, so I left it alone. Nothing was changed.` : old(s) ? `This ${name(k)} has firmware ${vNo(s.ver)}, and setting its EQ from a browser needs V0.46 or newer. Get the update from Topping’s support page, then try again. Nothing was changed.` : `The ${name(k)} didn’t answer. Wake it if it’s in standby. It also needs firmware V0.46 or newer. Nothing was changed.`);
       if (!s.state[AWAKE]) throw fault(`The ${name(k)} is in standby. Wake it and try again. Nothing was changed.`);
       if (!await want(d, s, 'list', () => s.list)) throw fault(`The ${name(k)} didn’t send its EQs. Nothing was changed.`);
-      const n = s.list.length; if (!s.list[slot]) throw fault(`The ${name(k)} has ${n ? `only ${n} EQ${n > 1 ? 's' : ''}, so there’s no EQ${slot + 1} yet. Pick another slot` : 'no EQs yet. Go'}${n ? ', or add one' : ' add one'} at home.toppingaudio.com. Nothing was changed.`);
-      if (wake && s.state[SLOT] !== slot) { await tx(d, N.pick, slot); await nap(240); if (!await want(d, s, 'settings', () => s.state[SLOT] === slot)) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); } // what follows is written to the slot it's on
-      return { off: !s.state[ON] };
+      const n = s.list.length, more = n ? `has ${n} EQ${n > 1 ? 's' : ''}, so EQ${slot + 1} isn’t there yet` : 'has no EQs yet'; api.have[k] = s.list.map(e => e.name);
+      if (add && s.list[slot]) throw fault(`This ${name(k)} already has an EQ${slot + 1}, so I left it alone. Push again to replace it. Nothing was changed.`);
+      if (!s.list[slot]) { if (!add || slot !== n) throw fault(`The ${name(k)} ${more}. To add one, press Add EQ${n + 1} and push. Nothing was changed.`); await grow(d, k, s); }
+      if (wake && (s.added || s.state[SLOT] !== slot)) { await tx(d, N.pick, slot); await nap(240); if (!await want(d, s, 'settings', () => s.state[SLOT] === slot)) throw fault(`The ${name(k)} didn’t switch to that slot. Nothing was changed.`); } // what follows is written to the slot it's on
+      return { off: !s.state[ON], added: s.added };
     },
     async read(d, k, slot) { // it sends every EQ in turn, so stop listening once ours has come
       const s = links.get(d), here = () => s.list ? s.list[slot] : s.up?.w.length >= 78 * (slot + 1) ? eqAt(s.up.w, slot) : null;
@@ -192,8 +208,10 @@ const DONGLE = (() => {
       note(`> EQ to slot ${im.slot + 1}: ${JSON.stringify(x)}`); for (const [i, [cmd, n]] of all.entries()) { await tx(d, cmd, n); if (i > 3 && (i - 3) % 20 === 0) await nap(10); } await nap(85);
       if (x.pre.some((p, c) => v(p) !== low[c])) { for (const [cmd, n] of pre(x.pre)) await tx(d, cmd, n); await nap(85); } s.list = s.up = null;
     },
-    async finish(d, k) { // switches its EQ on, once ours is in place
-      const s = links.get(d); if (s.state[ON]) return false; await tx(d, N.on, 1); await nap(250); if (await want(d, s, 'settings', () => s.state[ON])) return true;
+    async finish(d, k, slot) { // asks what it's playing now, and switches its EQ on once ours is in place
+      const s = links.get(d), was = s.state; s.state = null; await want(d, s, 'settings', () => s.state); s.state ||= was;
+      if (s.state[SLOT] !== slot) throw fault(`The EQ is saved in EQ${slot + 1}, but the ${name(k)} is playing EQ${s.state[SLOT] + 1}. Pick EQ${slot + 1} from its own menu.`);
+      if (s.state[ON]) return false; await tx(d, N.on, 1); await nap(250); if (await want(d, s, 'settings', () => s.state[ON])) return true;
       throw fault(`The EQ is saved on the ${name(k)}, but its PEQ is switched off and didn’t switch on. Switch PEQ on from its own menu.`);
     },
     end(d) { const s = links.get(d); if (s) d.removeEventListener('inputreport', s.on); links.delete(d); },
@@ -225,23 +243,24 @@ const DONGLE = (() => {
   const read = async (d, k, slot) => usable(await of(k).read(d, k, slot));
 
   // Puts an image on the dongle. backup(image) gets what was there and has to finish before anything is written.
-  async function put(im, { backup, step = () => {} } = {}) {
-    const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now, woke = false;
+  async function put(im, { backup, step = () => {}, add } = {}) { // add: the slot isn't there yet, so make it
+    const k = im.dev, D = DEV[k]; step('Connecting…'); const d = await connect(k); let wrote = false, now, woke = false, added;
     try {
-      step('Copying what’s on it now…'); if (of(k).start) ({ woke = false } = await of(k).start(d, k, im.slot, true));
+      step('Copying what’s on it now…'); if (of(k).start) ({ woke = false, added } = await of(k).start(d, k, im.slot, true, add));
       now = await read(d, k, im.slot); const want = { ...im, ...(D.kind === 'wp' ? { slot: now.slot } : {}) }; await backup?.(now);
       for (let t = 1; t <= 3; t++) { // a dongle can miss a message, so write again until it reads back right
         step(t === 1 ? 'Writing the EQ…' : `Some of it didn’t take. Writing again, try ${t} of 3…`); wrote = true; await of(k).write(d, k, want, now);
-        step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) { wrote = false; if (await of(k).finish?.(d, k)) woke = true; return { before: now, tries: t, woke }; } note('read back ' + JSON.stringify(now));
+        step('Reading it back…'); now = await read(d, k, im.slot); if (same(now, want)) { wrote = false; note('read back the same: ' + JSON.stringify(now)); if (await of(k).finish?.(d, k, im.slot)) woke = true; return { before: now, tries: t, woke, added }; } note('read back ' + JSON.stringify(now));
       }
       throw fault(`The ${name(k)} doesn’t read back the EQ it was given, after three tries.`);
-    } catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`, { wrote }); } finally { of(k).end?.(d); try { await d.close(); } catch {} }
+    } catch (e) { const m = e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`, x = links.get(d)?.added; throw fault(x ? m.replace(' Nothing was changed.', '') + ` ${x} was added, as a copy of the EQ that was playing.` : m, { wrote }); } finally { of(k).end?.(d); try { await d.close(); } catch {} }
   }
+  async function names(k) { if (!of(k).names) return; const d = await connect(k); try { await of(k).names(d, k); } finally { of(k).end?.(d); try { await d.close(); } catch {} } }
   async function check(k, slot) { // only reads, and leaves the device on the preset it was playing
     const d = await connect(k), F = DEV[k].kind === 'fiio';
     try { const { was, off } = await of(k).start?.(d, k, slot) || {}, im = await read(d, k, slot); if (F && was !== slot) await set(d, DEV[k], C.slot, [was], 300); return off ? { ...im, off } : im; }
     catch (e) { throw fault(e.name === 'Error' ? e.message : `The connection to the ${name(k)} dropped.`); } finally { of(k).end?.(d); try { await d.close(); } catch {} }
   }
-  return Object.assign(api, { ready: () => typeof navigator !== 'undefined' && !!navigator.hid, here, allow, watch, image, same, describe, quiet, put, check, coefficients, crc8 });
+  return Object.assign(api, { ready: () => typeof navigator !== 'undefined' && !!navigator.hid, here, allow, watch, image, same, describe, quiet, put, check, names, coefficients, crc8 });
 })();
 if (typeof module !== 'undefined') module.exports = DONGLE;
