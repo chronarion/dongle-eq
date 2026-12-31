@@ -141,7 +141,7 @@ const DONGLE = (() => {
      does, writes nothing until the device has described itself the expected way, and sends only the numbers in N and the
      0x9xxx ones that hold an EQ. 0x110B adds an EQ, and only goes out when asked for. Never 0x710B (factory reset), 0x712E (firmware) or 0x110A (delete). 0x1111, which the
      app sends when it disconnects, is left out: nobody knows what it does, and closing the app's tab doesn't send it. */
-  const N = { hello: 0x1101, list: 0x1120, up: 0x1106, ver: 0x1202, add: 0x110B, trial: 0x7137, bye: 0x1111, pick: 0x110E, state: 0x710C, on: 0x7132, alive: 0x7134 }, AWAKE = 0, ON = 54, SLOT = 55;
+  const N = { hello: 0x1101, list: 0x1120, up: 0x1106, ver: 0x1202, add: 0x110B, trial: 0x7137, mask: 0x1112, whose: 0x110C, name: 0x110D, pick: 0x110E, state: 0x710C, on: 0x7132, alive: 0x7134 }, AWAKE = 0, ON = 54, SLOT = 55;
   const LEVEL = [0x2000000, 0x1C851EB, 0x196B228, 0x16A77C4, 0x1430CCB, 0x11FEB28, 0x1009B95, 0x0E4B3A2, 0x0CBD4AE, 0x0B5AA0C, 0x0A1E881, 0x091F8C2, 0x0821900]; // the app's own numbers for a preamp of 0 to −12 dB
   const links = new WeakMap(), blank = [0, 1, 0, 632, 7070], fits = w => w[AWAKE] < 2 && w[10] < 2 && w[11] < 8 && w[12] < 11 && w[9] < 199 && w[32] < 2 && w[ON] < 2 && w[SLOT] < 10;
   const tx = (d, cmd, v, type = 0x20, of = 1, i = 1) => d.sendReport(0, Uint8Array.from([0x22, 0x33, type, of, i, hi(cmd), lo(cmd), v >>> 24, v >>> 16 & 255, v >>> 8 & 255, v & 255, 0, 0, 0x66, 0x77, 0]));
@@ -149,7 +149,7 @@ const DONGLE = (() => {
     const o = b[0] === 0x22 && b[1] === 0x33 ? 0 : b[1] === 0x22 && b[2] === 0x33 ? 1 : -1; if (o < 0 || b[o + 13] !== 0x66 || b[o + 14] !== 0x77) return;
     const n = b[o + 3], i = b[o + 4], cmd = b[o + 5] << 8 | b[o + 6], v = (b[o + 7] << 24 | b[o + 8] << 16 | b[o + 9] << 8 | b[o + 10]) >>> 0;
     if ([0x7130, 0x7131, 0x7144, N.alive].includes(cmd)) return; // its level meters
-    if (cmd >> 12 === 9) { s.heard = Date.now(); s.echo.set(cmd, v); if (s.sent.has(cmd) && s.sent.get(cmd) !== v) note('< not what I sent: ' + hexes(b)); return; } // it repeats every value it takes
+    if (cmd >> 12 === 9) { s.heard = Date.now(); s.echo.set(cmd, v); if (s.sent.has(cmd) && s.sent.get(cmd) !== v) s.odd++; return; } // it repeats every value it takes, and sends its own when a page connects
     if (cmd === N.trial && n === 3) { s.tr = i ? [...s.tr, v] : [v]; if (s.tr.length === 3) { s.trial = { on: s.tr[0] >>> 24 > 0, was: s.tr[0] >>> 8 & 255 }; note('< trying an EQ out: ' + (s.trial.on ? 'yes, ' + s.tr.map(x => x.toString(16)).join(' ') : 'no')); } return; }
     if (cmd === N.state && n === 56) { // 56 settings, counted from 0 or from 1
       s.heard = Date.now(); if (i === s.from + s.set.length) s.set.push(v); else { s.from = i === 1 ? 1 : 0; s.set = i < 2 ? [v] : []; }
@@ -158,10 +158,11 @@ const DONGLE = (() => {
       s.heard = Date.now(); if (n === 2 && i === 0) s.up = v < 11 ? { n: v, head: false, w: [] } : null; else if (n === 2 && i === 1 && s.up && !s.up.head) s.up.head = true;
       else if (s.up?.head && n === 78 && i === s.up.w.length % 78) s.up.w.push(v); else s.up = null; // one missing: ask for all of it again
       if (s.up?.head && s.up.w.length === 78 * s.up.n) { s.list = Array.from({ length: s.up.n }, (_, i) => eqAt(s.up.w, i)); s.up = null; note(`< ${s.list.length} EQs`); }
-    } else { if (cmd === N.ver) s.ver = +v.toString(16) || 0; note('< ' + hexes(b)); } // its firmware, one digit at a time: 0x38 is V0.38
+    } else { if (cmd === N.ver) s.ver = +v.toString(16) || 0; if (cmd === N.mask) s.mask = v; if (cmd >> 8 !== 0x71 && cmd !== 0x1203 && cmd !== 0x1207 || cmd === 0x7102) note('< ' + hexes(b)); } // its firmware, one digit at a time: 0x38 is V0.38. Its serial number and other settings stay out of the details
   }
   const old = s => s.ver > 0 && s.ver < 46, vNo = n => 'V' + (n / 100).toFixed(2); // Topping's own web app needs V0.46 too. V0.38 sends its EQs but never its settings (seen on a real one)
-  function eqAt(w, i) { const a = w.slice(78 * i, 78 * i + 78), band = p => [+((a[p] & 255) === 1), a[p] >> 8 & 255, a[p] << 8 >> 24, a[p + 1], a[p + 2]]; return { name: a.slice(0, 4).flatMap(x => [x & 255, x >> 8 & 255, x >> 16 & 255, x >>> 24]).slice(0, 15).map(c => String.fromCharCode(c)).join('').split('\0')[0].replace(/[^ -~]/g, '').trim(), on: [a[4], a[6]].map(x => +((x & 255) === 1)), pre: [a[5], a[7]], b: [8, 41].map(o => Array.from({ length: 11 }, (_, t) => band(o + 3 * t))) }; }
+  function eqAt(w, i) { const a = w.slice(78 * i, 78 * i + 78), band = p => [+((a[p] & 255) === 1), a[p] >> 8 & 255, a[p] << 8 >> 24, a[p + 1], a[p + 2]]; return { nm: [a[0], a[1], a[2], a[3] & 0xFFFFFF], name: a.slice(0, 4).flatMap(x => [x & 255, x >> 8 & 255, x >> 16 & 255, x >>> 24]).slice(0, 15).map(c => String.fromCharCode(c)).join('').split('\0')[0].replace(/[^ -~]/g, '').trim(), on: [a[4], a[6]].map(x => +((x & 255) === 1)), pre: [a[5], a[7]], b: [8, 41].map(o => Array.from({ length: 11 }, (_, t) => band(o + 3 * t))) }; }
+  const brief = r => JSON.stringify({ name: r.name, on: r.on, pre: r.pre, b: JSON.stringify(r.b[0]) === JSON.stringify(r.b[1]) ? r.b[0] : r.b }); // left alone when right is the same
   async function until(d, s, done, ms) { // waits as long as it keeps talking
     const t0 = s.heard = Date.now(); while (!done()) { const t = Date.now(); if (t - s.heard > ms * api.pace || t - t0 > 40000 * api.pace) return false; if (t - s.beat > 5000 * api.pace) { s.beat = t; await tx(d, N.alive, 1); } await nap(20); } return true;
   }
@@ -185,7 +186,7 @@ const DONGLE = (() => {
       const x = both(a), y = both(b); return [0, 1].every(c => x.on[c] === y.on[c] && Math.abs(topping.db(x.pre[c]) - topping.db(y.pre[c])) < .15 && x.b[c].every((p, i) => { const q = y.b[c][i]; return p[0] === q[0] && (!p[0] || ([1, 2, 3].every(j => p[j] === q[j]) && Math.abs(p[4] - q[4]) <= 50)); }));
     },
     async meet(d) {
-      const s = { echo: new Map(), sent: new Map(), tr: [], trial: null, from: 0, set: [], state: null, up: null, list: null, heard: 0, beat: Date.now(), on: e => hear(s, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)) }; links.set(d, s); d.addEventListener('inputreport', s.on);
+      const s = { odd: 0, mask: null, echo: new Map(), sent: new Map(), tr: [], trial: null, from: 0, set: [], state: null, up: null, list: null, heard: 0, beat: Date.now(), on: e => hear(s, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength)) }; links.set(d, s); d.addEventListener('inputreport', s.on);
       await tx(d, N.hello, 2); await nap(100); await tx(d, N.list, 1); await nap(100); return s;
     },
     async names(d, k) { const s = await topping.meet(d); if (await until(d, s, () => s.list, 2500)) api.have[k] = s.list.map(e => e.name); }, // what its EQs are called. Only reads
@@ -197,7 +198,7 @@ const DONGLE = (() => {
       const n = s.list.length, more = n ? `has ${n} EQ${n > 1 ? 's' : ''}, so EQ${slot + 1} isn’t there yet` : 'has no EQs yet'; api.have[k] = s.list.map(e => e.name);
       if (add && s.list[slot]) throw fault(`This ${name(k)} already has an EQ${slot + 1}, so I left it alone. Push again to replace it. Nothing was changed.`);
       if (!s.list[slot]) { if (!add || slot !== n) throw fault(`The ${name(k)} ${more}. To add one, press Add EQ${n + 1} and push. Nothing was changed.`); await grow(d, k, s, add); }
-      if (wake) note('it had ' + JSON.stringify(s.list[slot])); let over = false; const asks = async () => { s.trial = null; await tx(d, N.trial, 0, 0x10); await until(d, s, () => s.trial, 600); return s.trial?.on; };
+      s.own = s.list[slot]; if (wake) note('it had ' + brief(s.own)); let over = false; const asks = async () => { s.trial = null; await tx(d, N.trial, 0, 0x10); await until(d, s, () => s.trial, 600); return s.trial?.on; };
       if (wake && await asks()) { // Topping's page left it trying an EQ out, and nothing written then is kept. End that the way the page does
         for (const [i, v] of [s.trial.was << 8, 0, 0].entries()) await tx(d, N.trial, v, 0x20, 3, i); await nap(40); over = true; if (await asks()) note('still trying an EQ out');
       }
@@ -213,30 +214,37 @@ const DONGLE = (() => {
       if (!await want(d, s, 'list', here)) throw fault(`The ${name(k)} didn’t send its EQs back.`);
       const raw = here(), l = raw.b[0]; return { dev: k, slot, pre: raw.on[0] ? raw.pre[0] : LEVEL[0], bands: l.slice(0, l[10][0] ? 11 : 10).map(b => raw.on[0] ? b : [0, ...b.slice(1)]), raw };
     },
-    async write(d, k, im, now, way = api.way) { // the app's order and pauses, but turned down first and up last, so the change never gets louder than either EQ
+    async write(d, k, im, now) { // the app's order and pauses, but turned down first and up last, so the change never gets louder than either EQ
       const s = links.get(d), x = both(im), send = (c, n) => { s.sent.set(c, n >>> 0); return tx(d, c, n); }, v = p => p || LEVEL[0], low = x.pre.map((p, c) => Math.min(v(p), v(both(now).pre[c]))), pre = p => [[0x9C01, p[0]], [0x9C02, x.on[0]], [0x9C03, p[1]], [0x9C04, x.on[1]]];
       await until(d, s, () => !s.up, 1500); s.echo.clear(); s.sent.clear(); const all = pre(low);
-      if (way === 'edit') for (const c of [0, 1]) for (let t = 0; t < 10; t++) { const [on, type, g, f, q] = x.b[c][t], at = 0x9000 | (t + 1) << 8 | 5 * c; [type, f, g, q].forEach((n, j) => all.push([at + j + 1, n], [at + 5, on])); all.push([at + 5, on]); } // Topping's editor does this before each save
       for (let t = 0; t < 11; t++) for (const c of [0, 1]) { const [on, type, g, f, q] = x.b[c][t]; [type, f, g, q, on].forEach((n, j) => all.push([0x9000 | (t + 1) << 8 | 5 * c + j + 1, n])); }
-      note(`> EQ to slot ${im.slot + 1}: ${JSON.stringify(x)}`); for (const [i, [cmd, n]] of all.entries()) { await send(cmd, n); if (i > 3 && (i - 3) % 20 === 0) await nap(10); } await nap(85);
+      note(`> EQ to slot ${im.slot + 1}: ${brief(x)}`); for (const [i, [cmd, n]] of all.entries()) { await send(cmd, n); if (i > 3 && (i - 3) % 20 === 0) await nap(10); } await nap(85);
       if (x.pre.some((p, c) => v(p) !== low[c])) { for (const [cmd, n] of pre(x.pre)) await send(cmd, n); await nap(85); }
       const got = () => [...s.sent].filter(([c, n]) => s.echo.get(c) === n).length; await until(d, s, () => got() === s.sent.size, 500); s.took = got() / s.sent.size; note(`< repeated ${got()} of ${s.sent.size} values`);
     },
-    // A real one plays what it's sent, and even lists it, but went back to its old EQ once Topping's page connected. So connect afresh the same way and see what's left.
-    // Nothing in Topping's page is a save command. What it does that a bare write doesn't: it ends its session when told to disconnect, stays connected, and sends each value by itself first
+    // A real one plays what it's sent, and even lists it, but loads its own stored EQ again whenever a page says hello. So say hello again and see what's left.
+    // Ending the session, staying connected for 12 s and sending each value by itself first, as Topping's page does, changed nothing on a real one
     async again(d, k, want) {
-      const s = links.get(d); await tx(d, N.bye, 1); await nap(300); await d.close(); await nap(120);
+      const s = links.get(d); await d.close(); await nap(120);
       for (let t = 0; !d.opened; t++) try { await d.open(); } catch { if (t > 7) throw fault(`The ${name(k)} didn’t come back after the EQ was written. Plug it in again and choose Check what’s on it.`); await nap(500); }
-      s.state = s.trial = s.list = s.up = null; await tx(d, N.hello, 2); await nap(100);
+      s.state = s.trial = s.list = s.up = null; s.odd = 0; await tx(d, N.hello, 2); await nap(100);
       for (const [cmd, type] of [[N.state, 0x10], [0x710F, 0x20], [0x7145, 0x10], [N.trial, 0x10], [0x1201, 0x10], [N.ver, 0x10], [0x1204, 0x10], [0x1206, 0x10]]) await tx(d, cmd, 0, type);
-      await nap(200); return topping.read(d, k, want.slot);
+      await nap(200); const im = await topping.read(d, k, want.slot); note(`< on hello it sent ${s.odd} values unlike ours`); return im;
+    },
+    ways: { // what might make it store what it's playing. None of them changes anything else
+      plain: () => {},
+      async name(d, s, slot, own) { if (!own?.nm[0]) return false; await tx(d, N.whose, slot); await nap(50); for (const [i, w] of own.nm.entries()) await tx(d, N.name, w, 0x20, 4, i); await nap(80); }, // the name it already has
+      async mask(d, s) { if (s.mask === null) return false; await tx(d, N.mask, s.mask); await nap(35); }, // whether left and right are edited apart, as it already is
+      async pick(d, s, slot, own, n) { if (n < 2) return false; await tx(d, N.pick, slot ? 0 : 1); await nap(240); await tx(d, N.pick, slot); await nap(240); },
+      async wait(d, s, slot, own, n, hurry) { for (let i = 0; i < 2; i++) if (await until(d, s, () => hurry?.(), 30000)) return; },
     },
     async kept(d, k, want, now, { step, hurry }) {
-      const s = links.get(d), live = { ...want, live: true }, ways = api.way ? [api.way] : ['bye', 'stay', 'edit']; if (s.took && s.took < 1) return null;
-      for (const [i, way] of ways.entries()) {
-        if (i) { step(`It didn’t keep that. Trying another way, ${i + 1} of ${ways.length}…`); await topping.write(d, k, want, now, way); } else step('It’s playing. Making sure it’s kept…');
-        if (await until(d, s, () => hurry?.(), way === 'stay' ? 12000 : 2500)) { note('not waiting to see if it’s kept'); return live; } if (way === 'none') return live;
-        const im = await topping.again(d, k, want); if (same(im, want)) { api.way = way; note('kept: ' + way); return im; } note(`not kept: ${way}. It has ` + JSON.stringify(im.raw)); now = im;
+      const s = links.get(d), live = { ...want, live: true }, own = s.own, n = api.have[k]?.length || 0, ways = s.added ? ['plain', 'name'] : api.way ? [api.way] : ['name', 'mask', 'pick', 'wait']; if (s.took && s.took < 1) return null; let tried = 0;
+      for (const way of ways) {
+        if (tried) { step(way === 'wait' ? 'It didn’t keep that. Waiting a minute to see if it saves by itself…' : `It didn’t keep that. Trying another way, ${tried + 1} of ${ways.length}…`); await topping.write(d, k, want, now); } else step('It’s playing. Making sure it’s kept…');
+        if (await until(d, s, () => hurry?.(), 2500)) { note('not waiting to see if it’s kept'); return live; } if (way === 'none') return live;
+        if (await topping.ways[way](d, s, want.slot, own, n, hurry) === false) { note('can’t try: ' + way); continue; } if (await until(d, s, () => hurry?.(), 500)) return live; tried++;
+        const im = await topping.again(d, k, want); if (same(im, want)) { if (way !== 'plain') api.way = way; note('kept: ' + way); return im; } note(`not kept: ${way}. It has ` + brief(im.raw)); now = im;
       }
       if (!s.took) return null; if (!api.way) api.way = 'none'; await topping.write(d, k, want, now); return live;
     },
