@@ -174,7 +174,7 @@ const order = (a, b) => (a.at || 0) - (b.at || 0), nid = () => 'x' + Date.now().
 async function connect() {
   let db = null, uid = null;
   try { db = await window.claude?.use('db'); uid = db && await (await claude.use('user'))?.id(); } catch {}
-  if (!db || !uid) { try { items = JSON.parse(localStorage.getItem('dongle-eq-items')) || window.DATA?.mine || []; } catch { items = window.DATA?.mine || []; } hps().filter(x => !x.v && !x.lib).forEach(x => { const l = LIB.find(l => l.f === x.form && squash(base(l.n)) === squash(base(x.name))); if (l) put({ ...x, lib: { n: l.n, s: l.s } }); }); ready = true;  return show(); }
+  if (!db || !uid) { const all = window.DATA?.mine || []; let l = null; try { l = JSON.parse(localStorage.getItem('dongle-eq-items')); } catch {} items = l || all; if (l) all.filter(x => !(S.got || ['empyrean2', 'arta', 'hd800s', 'm109pro', 'psyche']).includes(x.id) && !hps().some(h => h.id === x.id || h.lib?.n === x.lib.n || base(h.name) === base(x.name))).forEach(x => put(x)); if (all.length) { S.got = all.map(x => x.id); keep(); } hps().filter(x => !x.v && !x.lib).forEach(x => { const l = LIB.find(l => l.f === x.form && squash(base(l.n)) === squash(base(x.name))); if (l) put({ ...x, lib: { n: l.n, s: l.s } }); }); ready = true;  return show(); }
   col = db.collection('data/users/' + uid);
   const late = setTimeout(() => { $('sync').textContent = 'Your saved collection is taking a while to load.'; }, 10000);
   col.onSnapshot(s => {

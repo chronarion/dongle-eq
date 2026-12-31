@@ -107,6 +107,6 @@ const fails = async (f, re) => { try { await f(); return false; } catch (e) { re
   ok(!x && tame < n / 20, `${n} library fits: all sendable except ${tame} that need more preamp than the BTR17 has, and say so`);
   const mine = require('./my-headphones.json').filter(x => x.lib).map(x => LIB.find(l => l.n === x.lib.n && l.s === x.lib.s)); let sent = 0;
   for (const h of mine) for (const t of STD.filter(s => s.f === h.f)) for (const k of Object.keys(EQ.DEVICES)) { const d = EQ.DEVICES[k], fs = EQ.fitWithin(t.v.map((x, i) => (x - h.v[i]) / 10), d, 10000, d.room || 99); HID.image(k, fs, EQ.preamp(fs, d), HID.DEV[k].slots?.[0].id); sent++; }
-  ok(mine.length === 5 && mine.every(Boolean), `your five headphones fit every target on every dongle (${sent} combinations)`);
+  ok(mine.length === 6 && mine.every(Boolean), `your six headphones fit every target on every dongle (${sent} combinations)`);
   console.log(bad ? bad + ' FAILED' : 'all checks passed'); process.exit(bad ? 1 : 0);
 })();

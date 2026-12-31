@@ -3,5 +3,6 @@
  {"id":"arta","kind":"hp","name":"Meze ARTA","form":"o","at":2,"lib":{"n":"Meze ARTA (Duo Angled pads)","s":"Foxtoldmeso"}},
  {"id":"hd800s","kind":"hp","name":"Sennheiser HD 800 S","form":"o","at":3,"lib":{"n":"Sennheiser HD 800 S","s":"oratory1990"}},
  {"id":"m109pro","kind":"hp","name":"Meze 109 Pro","form":"o","at":4,"lib":{"n":"Meze 109 Pro","s":"oratory1990"}},
- {"id":"psyche","kind":"hp","name":"Moondrop Psyche","form":"i","at":5,"lib":{"n":"Moondrop Psyche","s":"Jaytiss"}}
+ {"id":"psyche","kind":"hp","name":"Moondrop Psyche","form":"i","at":5,"lib":{"n":"Moondrop Psyche","s":"Jaytiss"}},
+ {"id":"z1r","kind":"hp","name":"Sony MDR-Z1R","form":"o","at":6,"lib":{"n":"Sony MDR-Z1R","s":"oratory1990"}}
 ]
